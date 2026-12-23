@@ -20,10 +20,10 @@ public class MainActivity extends Activity {
         {0xFF150F24,0xFF2A1B4A,0xFF9B5CFF,0xFFD6B3FF},{0xFF0B1626,0xFF16283F,0xFF2EA6FF,0xFF8AD8FF},
         {0xFF0E1F16,0xFF18301F,0xFF3ED97E,0xFFB7F0C9},{0xFF24101C,0xFF3A1B2E,0xFFFF5C9E,0xFFFFC2D9}};
     static final String[] THEME_NAMES={"Naranja","Morado","Azul","Verde","Rosa"};
-    static final String[] EXTS={".iso",".bin",".cue",".chd",".pbp",".img",".m3u",".mdf",".toc",".cbn",".exe",".zip"};
+    static final String[] EXTS={".iso",".bin",".cue",".chd",".pbp",".img",".m3u",".mdf",".toc",".cbn",".exe"};
     File gamesDir, systemDir, saveDir, statesDir, coversDir, cheatsDir, baseDir;
     File pendingCover;
-    LinearLayout sidebar, content;
+    LinearLayout sidebar, content; ScrollView sidebarScroll;
     boolean sidebarOpen=false;
     String filter="";
     int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos
@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b){ super.onCreate(b);
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
         File base=getExternalFilesDir(null); if(base==null) base=getFilesDir(); baseDir=base;
-        int[] th=THEMES[Math.min(prefs.getInt("theme",0),THEMES.length-1)];
+        int[] th=THEMES[Math.max(0,Math.min(prefs.getInt("theme",0),THEMES.length-1))];
         BG=th[0]; PANEL=th[1]; ORANGE=th[2]; GOLD=th[3];
         gamesDir=new File(base,"games"); systemDir=new File(base,"system");
         saveDir=new File(base,"saves"); statesDir=new File(base,"states");
@@ -66,7 +66,9 @@ public class MainActivity extends Activity {
                 else if(k==8){tab=2;refresh();} else if(k==9) checkUpdate(true);
                 else {tab=3;refresh();} });
             sidebar.addView(b); }
-        root.addView(sidebar,new LinearLayout.LayoutParams(dp(230),-1));
+        ScrollView sideScroll=new ScrollView(this); sideScroll.addView(sidebar);
+        sideScroll.setVisibility(View.GONE); sidebarScroll=sideScroll;
+        root.addView(sideScroll,new LinearLayout.LayoutParams(dp(230),-1));
 
         LinearLayout main=new LinearLayout(this); main.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
@@ -85,7 +87,7 @@ public class MainActivity extends Activity {
         setContentView(root); refresh();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
-    void toggleSidebar(boolean open){ sidebarOpen=open; sidebar.setVisibility(open?View.VISIBLE:View.GONE); }
+    void toggleSidebar(boolean open){ sidebarOpen=open; if(sidebarScroll!=null)sidebarScroll.setVisibility(open?View.VISIBLE:View.GONE); }
     String biosStatus(){ File[] f=systemDir.listFiles((d,n)->n.toLowerCase().endsWith(".bin"));
         return (f!=null&&f.length>0)?"BIOS propia lista ✓":"Sin BIOS: importa la tuya (o HLE limitado)"; }
 
@@ -203,7 +205,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.1.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.2.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -225,9 +227,14 @@ public class MainActivity extends Activity {
         else if(data.getData()!=null) uris.add(data.getData());
         Toast.makeText(this,"Importando "+uris.size()+" archivo(s)…",Toast.LENGTH_SHORT).show();
         new Thread(()->{ int ok=0; for(Uri u:uris){ try{ String name=queryName(u);
-                File dst=new File(req==11?systemDir:gamesDir,name);
-                try(InputStream in=getContentResolver().openInputStream(u); OutputStream out=new FileOutputStream(dst)){
+                File dir=req==11?systemDir:gamesDir; File dst=new File(dir,name);
+                if(req!=11){ int k=2; String base=name, ext="";
+                    int dot=name.lastIndexOf('.'); if(dot>0){base=name.substring(0,dot);ext=name.substring(dot);}
+                    while(dst.exists()) dst=new File(dir,base+" ("+(k++)+")"+ext); }
+                File tmp=new File(dir,dst.getName()+".part");
+                try(InputStream in=getContentResolver().openInputStream(u); OutputStream out=new FileOutputStream(tmp)){
                     byte[] buf=new byte[1<<16]; int n; while((n=in.read(buf))>0) out.write(buf,0,n); }
+                if(!tmp.renameTo(dst)){ tmp.delete(); throw new Exception("rename"); }
                 ok++; }catch(Exception e){} }
             final int done=ok; runOnUiThread(()->{ Toast.makeText(this,"Importado(s): "+done,Toast.LENGTH_LONG).show(); build(); }); }).start(); }
     String queryName(Uri u){ String name="juego.iso";
@@ -286,7 +293,8 @@ public class MainActivity extends Activity {
         String[] keys={"enhance","frameskip","sticks","ctrlsize","pad"};
         String[] items=new String[labels.length];
         for(int i=0;i<labels.length;i++){ int v=prefs.getInt("pg_"+keys[i]+"_"+g,-1);
-            items[i]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):String.valueOf(v))); }
+            String[] ctrl={"Normal","Grande","Pequeño"}, pad={"DualShock","Estándar","Analógico"};
+            items[i]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):(i==3?ctrl[Math.min(v,2)]:pad[Math.min(v,2)]))); }
         new AlertDialog.Builder(this).setTitle("🎛 Ajustes · "+pretty(f)).setItems(items,(d,w)->{
             int v=prefs.getInt("pg_"+keys[w]+"_"+g,-1); int max=w<3?1:2;
             v++; if(v>max)v=-1; prefs.edit().putInt("pg_"+keys[w]+"_"+g,v).apply(); perGameMenu(f); })
@@ -353,12 +361,16 @@ public class MainActivity extends Activity {
         try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(in)){
             java.util.zip.ZipEntry e; byte[] buf=new byte[8192];
             while((e=z.getNextEntry())!=null){ String name=e.getName();
-                if(name.contains("..")||name.startsWith("/"))continue;
+                if(e.isDirectory())continue;
+                if(!(name.startsWith("saves/")||name.startsWith("states/")||name.startsWith("covers/")||name.startsWith("cheats/")))continue;
+                if(name.contains("..")||name.startsWith("/")||name.endsWith(".part"))continue;
                 File dst=new File(baseDir,name);
                 String canon=dst.getCanonicalPath();
                 if(!canon.startsWith(baseDir.getCanonicalPath()))continue;
                 dst.getParentFile().mkdirs();
-                try(FileOutputStream o=new FileOutputStream(dst)){ int r; while((r=z.read(buf))>0)o.write(buf,0,r); }
+                long total=0;
+                try(FileOutputStream o=new FileOutputStream(dst)){ int r; while((r=z.read(buf))>0){ total+=r;
+                    if(total>64L*1024*1024)throw new Exception("archivo demasiado grande"); o.write(buf,0,r); } }
                 n++; } }
         if(n==0)throw new Exception("zip vacío"); }
     void exportZipTo(Uri u){ new Thread(()->{ try{ File zip=makeBackupZip();
@@ -424,7 +436,11 @@ public class MainActivity extends Activity {
                 Intent i=new Intent(this,EmulatorActivity.class); i.putExtra("guestIp",v); startActivity(i); })
             .setNegativeButton("Cancelar",null).show(); }
 
-    void checkUpdate(boolean manual){ new Thread(()->{ try{
+    void checkUpdate(boolean manual){
+        long last=prefs.getLong("upd_check",0);
+        if(!manual&&System.currentTimeMillis()-last<6L*3600*1000)return;
+        prefs.edit().putLong("upd_check",System.currentTimeMillis()).apply();
+        new Thread(()->{ try{
         java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(
             "https://api.github.com/repos/zakponeck/orange-ps1/releases/latest").openConnection();
         c.setConnectTimeout(6000); c.setReadTimeout(6000); c.setRequestProperty("User-Agent","OrangePS1");
@@ -432,12 +448,13 @@ public class MainActivity extends Activity {
             String l; while((l=r.readLine())!=null)sb.append(l); }
         org.json.JSONObject j=new org.json.JSONObject(sb.toString());
         String tag=j.optString("tag_name",""); String url=j.optString("html_url","");
-        String cur="v1.1.0";
-        runOnUiThread(()->{ if(!tag.isEmpty()&&newer(tag,cur))
+        String cur="v1.2.0";
+        runOnUiThread(()->{ if(isFinishing()||isDestroyed())return;
+            if(!tag.isEmpty()&&newer(tag,cur))
             new AlertDialog.Builder(this).setTitle("🍊 Actualización encontrada")
                 .setMessage("Orange PS1 "+tag+" ya está disponible.")
                 .setPositiveButton("Descargar",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))))
                 .setNegativeButton("Después",null).show();
-            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.1.0)",Toast.LENGTH_LONG).show(); });
+            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.2.0)",Toast.LENGTH_LONG).show(); });
         }catch(Exception e){ if(manual) runOnUiThread(()->Toast.makeText(this,"No se pudo comprobar (sin conexión)",Toast.LENGTH_LONG).show()); } }).start(); }
 }

@@ -119,7 +119,14 @@ static void audio_push(int16_t l, int16_t r) {
 }
 static void audio_cb(int16_t l, int16_t r) { audio_push(l, r); }
 static size_t audio_batch_cb(const int16_t* data, size_t frames) {
-    for (size_t i = 0; i < frames; i++) audio_push(data[i * 2], data[i * 2 + 1]);
+    pthread_mutex_lock(&audio_lock);
+    for (size_t i = 0; i < frames; i++) {
+        size_t next = (audio_head + 2) % AUDIO_CAP;
+        if (next == audio_tail) break;
+        audio_buf[audio_head] = data[i * 2]; audio_buf[audio_head + 1] = data[i * 2 + 1];
+        audio_head = next;
+    }
+    pthread_mutex_unlock(&audio_lock);
     return frames;
 }
 static void poll_cb(void) {}
@@ -188,7 +195,9 @@ JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_runFrame(JNIEnv* env,
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_copyFrame(JNIEnv* env, jclass cls, jobject buf) {
     (void)cls;
     void* dst = (*env)->GetDirectBufferAddress(env, buf);
-    if (dst) memcpy(dst, framebuf, (size_t)frame_w * frame_h * 2);
+    jlong cap = (*env)->GetDirectBufferCapacity(env, buf);
+    size_t need = (size_t)frame_w * frame_h * 2;
+    if (dst && cap >= 0 && (size_t)cap >= need) memcpy(dst, framebuf, need);
     return (jint)(frame_w | (frame_h << 16));
 }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_sampleRate(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jint)sample_rate; }
@@ -268,7 +277,7 @@ JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_setLightgun(JNIEnv* e
     gun_trigger[port]=t?1:0;
 }
 JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_setControllerDevice(JNIEnv* env, jclass cls, jint port, jint device) {
-    (void)env; (void)cls; if (handle && port>=0 && port<2) R.set_controller_port_device((unsigned)port,(unsigned)device);
+    (void)env; (void)cls; if (handle && port>=0 && port<4) R.set_controller_port_device((unsigned)port,(unsigned)device);
 }
 JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_setCoreOption(JNIEnv* env, jclass cls, jstring k, jstring v) {
     (void)cls; const char* ks = (*env)->GetStringUTFChars(env, k, NULL);
