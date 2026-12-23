@@ -45,13 +45,12 @@ public class MainActivity extends Activity {
     GradientDrawable grad(int c1,int c2,int r){ GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c1,c2}); g.setCornerRadius(r); return g; }
     TextView tv(String s,int size,int color,boolean bold){ TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
     Button btn(String s,boolean primary){ Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(primary?0xFF1A0E00:TXT);
-        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(24,14,24,14); return b; }
+        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(dp(14),dp(8),dp(14),dp(8)); b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(dp(48)); b.setTextSize(15); return b; }
 
     void build(){
-        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.HORIZONTAL); root.setBackgroundColor(BG);
+        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.HORIZONTAL); root.setBackgroundColor(BG); root.setFitsSystemWindows(true);
         sidebar=new LinearLayout(this); sidebar.setOrientation(LinearLayout.VERTICAL);
         sidebar.setBackground(grad(0xFF241536,0xFF171024,0)); sidebar.setPadding(18,28,18,18);
-        sidebar.setVisibility(View.GONE);
         TextView logo=tv("🍊 Orange\nPS1",24,ORANGE,true); sidebar.addView(logo);
         sidebar.addView(tv("PCSX ReARMed",12,MUT,false));
         String[] items={"🎮 Biblioteca","⭐ Favoritos","➕ Importar juego","💾 Importar BIOS","📊 Estadísticas","🏆 Logros","🗄 Respaldo y WebDAV","👥 Unirse a sala WiFi","⚙️ Ajustes","🔄 Buscar actualización","ℹ️ Créditos"};
@@ -68,17 +67,17 @@ public class MainActivity extends Activity {
             sidebar.addView(b); }
         ScrollView sideScroll=new ScrollView(this); sideScroll.addView(sidebar);
         sideScroll.setVisibility(View.GONE); sidebarScroll=sideScroll;
-        root.addView(sideScroll,new LinearLayout.LayoutParams(dp(230),-1));
+        int sw=getResources().getDisplayMetrics().widthPixels; root.addView(sideScroll,new LinearLayout.LayoutParams(Math.min(dp(272),(int)(sw*0.78f)),-1));
 
         LinearLayout main=new LinearLayout(this); main.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setBackground(grad(0xFF3A1C00,0xFF1D1430,0)); header.setPadding(16,18,16,18); header.setGravity(Gravity.CENTER_VERTICAL);
-        Button menu=btn("☰",true); menu.setOnClickListener(v->toggleSidebar(!sidebarOpen)); header.addView(menu);
-        LinearLayout titles=new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL); titles.setPadding(18,0,0,0);
-        titles.addView(tv("Orange PS1",26,TXT,true));
-        titles.addView(tv(biosStatus(),13,GOLD,false));
+        header.setBackground(grad(0xFF3A1C00,0xFF1D1430,0)); header.setPadding(dp(10),dp(10),dp(10),dp(10)); header.setGravity(Gravity.CENTER_VERTICAL);
+        Button menu=btn("☰",true); menu.setTextSize(20); menu.setPadding(0,0,0,0); menu.setOnClickListener(v->toggleSidebar(!sidebarOpen)); header.addView(menu,new LinearLayout.LayoutParams(dp(52),dp(52)));
+        LinearLayout titles=new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL); titles.setPadding(dp(10),dp(2),dp(6),dp(2));
+        TextView title=tv("Orange PS1",21,TXT,true); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); titles.addView(title);
+        TextView sub=tv(biosStatus(),11,GOLD,false); sub.setMaxLines(2); titles.addView(sub);
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
-        Button imp=btn("➕ Juego",true); imp.setOnClickListener(v->pickGames()); header.addView(imp);
+        Button imp=btn("➕ Juego",true); imp.setSingleLine(true); imp.setOnClickListener(v->pickGames()); header.addView(imp,new LinearLayout.LayoutParams(-2,dp(52)));
         main.addView(header);
         ScrollView scroll=new ScrollView(this);
         content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(18,18,18,40);
@@ -205,7 +204,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.2.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.3.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
