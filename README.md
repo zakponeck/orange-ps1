@@ -14,12 +14,22 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 - 10 estados, memory card, cambio de disco, velocidad 1x/2x/3x, captura PNG
 - Mejora de resolución 2x (NEON), dithering, saltar frames, región, multitap
 - Mando Bluetooth/USB, aviso de actualización encontrada
+- Portadas online a pedido (libretro thumbnails) o desde archivo, por juego
+- Trucos GameShark por juego, activar/desactivar en partida
+- Filtros CRT suave/fuerte y scanlines, rebobinar ~10 s
+- Captura PNG, GIF 5 s y MP4 10 s en Pictures/OrangePS1
+- Ajustes por juego (2x, frameskip, sticks, controles, mando), estadísticas y logros locales
+- Respaldo ZIP (estados, memory cards, portadas, trucos) y WebDAV propio; exportar/importar memory cards
+- Multijugador WiFi 2-4: el anfitrión crea sala en el menú de partida, invitados se unen por IP en la misma WiFi y mandan sus controles
+- Temas: Naranja, Morado, Azul, Verde, Rosa
 - Android 7+ (API 24), universal arm64/ARM/x86_64/x86
 
 ## Límites honestos
 - **Sin juegos ni BIOS incluidos.** Importa solo archivos que tengas derecho a usar.
 - Sin BIOS funciona con HLE limitado: algunos juegos fallan; con tu BIOS va mejor.
 - La mejora 2x puede bajar FPS en celulares modestos; por defecto va apagada.
+- Multijugador es local por WiFi (pantalla JPEG del anfitrión), no servidor en internet; el invitado necesita la misma WiFi.
+- MP4 sin audio; si el celular no soporta el codificador, avisa y no graba.
 
 ## Núcleo y licencia
 Núcleo de emulación: **PCSX ReARMed** (proyecto libretro), licencia GPL-2.0.
