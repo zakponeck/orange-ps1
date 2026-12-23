@@ -5,6 +5,13 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## Novedades v1.2.0 (diseño)
+- Biblioteca rediseñada: tarjetas con carátula redondeada, carátula genérica con iniciales y color propio por juego, etiqueta de formato (CHD/BIN/ISO…), tamaño y tiempo jugado, botón ▶ circular y ★ de favorito.
+- Menú lateral como cajón que se superpone (con fondo oscurecido) en vez de aplastar la lista; respeta la barra de estado y de navegación (Android 15).
+- Medidas en dp: paddings y radios ya no se ven diminutos en pantallas de alta densidad.
+- Controles en partida estilo DualShock: △ verde, ○ rojo, ✕ azul, □ rosa, gatillos y D-pad con formas propias.
+- Compilación automática en GitHub Actions (cada PR).
+
 ## Qué trae
 - Biblioteca con barra lateral compacta, búsqueda, favoritos, Continuar y tiempo jugado
 - Importar juegos propios: ISO, BIN/CUE, CHD, PBP, IMG, M3U multidisco
