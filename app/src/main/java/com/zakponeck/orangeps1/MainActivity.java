@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
     static final String[] EXTS={".iso",".bin",".cue",".chd",".pbp",".img",".m3u",".mdf",".toc",".cbn",".exe",".zip"};
     File gamesDir, systemDir, saveDir, statesDir, coversDir, cheatsDir, baseDir;
     File pendingCover;
-    LinearLayout sidebar, content;
+    LinearLayout sidebar, content; View scrim;
     boolean sidebarOpen=false;
     String filter="";
     int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos
@@ -42,21 +42,22 @@ public class MainActivity extends Activity {
     }
     protected void onResume(){ super.onResume(); if(content!=null) refresh(); }
 
-    GradientDrawable grad(int c1,int c2,int r){ GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c1,c2}); g.setCornerRadius(r); return g; }
+    GradientDrawable grad(int c1,int c2,int r){ GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c1,c2}); g.setCornerRadius(dp(Math.round(r*0.66f))); return g; }
     TextView tv(String s,int size,int color,boolean bold){ TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
     Button btn(String s,boolean primary){ Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(primary?0xFF1A0E00:TXT);
-        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(24,14,24,14); return b; }
+        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(dp(14),dp(8),dp(14),dp(8)); b.setMinHeight(dp(44)); b.setMinimumHeight(dp(44)); b.setStateListAnimator(null); return b; }
 
     void build(){
-        LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.HORIZONTAL); root.setBackgroundColor(BG);
+        getWindow().setStatusBarColor(0xFF3A1C00); getWindow().setNavigationBarColor(BG);
+        FrameLayout root=new FrameLayout(this); root.setBackgroundColor(BG);
         sidebar=new LinearLayout(this); sidebar.setOrientation(LinearLayout.VERTICAL);
-        sidebar.setBackground(grad(0xFF241536,0xFF171024,0)); sidebar.setPadding(18,28,18,18);
+        sidebar.setBackground(grad(0xFF241536,0xFF171024,0)); sidebar.setPadding(dp(11),dp(17),dp(11),dp(11));
         sidebar.setVisibility(View.GONE);
         TextView logo=tv("🍊 Orange\nPS1",24,ORANGE,true); sidebar.addView(logo);
         sidebar.addView(tv("PCSX ReARMed",12,MUT,false));
         String[] items={"🎮 Biblioteca","⭐ Favoritos","➕ Importar juego","💾 Importar BIOS","📊 Estadísticas","🏆 Logros","🗄 Respaldo y WebDAV","👥 Unirse a sala WiFi","⚙️ Ajustes","🔄 Buscar actualización","ℹ️ Créditos"};
         for(int i=0;i<items.length;i++){ final int k=i; Button b=btn(items[i],false);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=14; b.setLayoutParams(lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=dp(8); b.setLayoutParams(lp);
             b.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
             b.setOnClickListener(v->{ toggleSidebar(false);
                 if(k==0){tab=0;refresh();} else if(k==1){tab=1;refresh();}
@@ -66,26 +67,37 @@ public class MainActivity extends Activity {
                 else if(k==8){tab=2;refresh();} else if(k==9) checkUpdate(true);
                 else {tab=3;refresh();} });
             sidebar.addView(b); }
-        root.addView(sidebar,new LinearLayout.LayoutParams(dp(230),-1));
-
         LinearLayout main=new LinearLayout(this); main.setOrientation(LinearLayout.VERTICAL);
+        root.addView(main,new FrameLayout.LayoutParams(-1,-1));
+        scrim=new View(this); scrim.setBackgroundColor(0xAA000000); scrim.setVisibility(View.GONE);
+        scrim.setOnClickListener(v->toggleSidebar(false));
+        root.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(sidebar,new FrameLayout.LayoutParams(dp(270),-1,Gravity.LEFT));
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setBackground(grad(0xFF3A1C00,0xFF1D1430,0)); header.setPadding(16,18,16,18); header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackground(grad(0xFF3A1C00,0xFF1D1430,0)); header.setPadding(dp(10),dp(11),dp(10),dp(11)); header.setGravity(Gravity.CENTER_VERTICAL);
         Button menu=btn("☰",true); menu.setOnClickListener(v->toggleSidebar(!sidebarOpen)); header.addView(menu);
-        LinearLayout titles=new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL); titles.setPadding(18,0,0,0);
+        LinearLayout titles=new LinearLayout(this); titles.setOrientation(LinearLayout.VERTICAL); titles.setPadding(dp(11),dp(0),dp(0),dp(0));
         titles.addView(tv("Orange PS1",26,TXT,true));
         titles.addView(tv(biosStatus(),13,GOLD,false));
         header.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
         Button imp=btn("➕ Juego",true); imp.setOnClickListener(v->pickGames()); header.addView(imp);
         main.addView(header);
         ScrollView scroll=new ScrollView(this);
-        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(18,18,18,40);
+        content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(11),dp(11),dp(11),dp(24));
         scroll.addView(content); main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        root.addView(main,new LinearLayout.LayoutParams(0,-1,1));
-        setContentView(root); refresh();
+        root.setOnApplyWindowInsetsListener((v,ins)->{
+            int l=ins.getSystemWindowInsetLeft(),t=ins.getSystemWindowInsetTop(),
+                r=ins.getSystemWindowInsetRight(),b=ins.getSystemWindowInsetBottom();
+            header.setPadding(dp(10)+l,dp(10)+t,dp(10)+r,dp(10));
+            content.setPadding(dp(12)+l,dp(12),dp(12)+r,dp(28)+b);
+            sidebar.setPadding(dp(11)+l,dp(17)+t,dp(11),dp(11)+b);
+            return ins; });
+        setContentView(root); root.requestApplyInsets(); refresh();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
-    void toggleSidebar(boolean open){ sidebarOpen=open; sidebar.setVisibility(open?View.VISIBLE:View.GONE); }
+    void toggleSidebar(boolean open){ sidebarOpen=open; sidebar.setVisibility(open?View.VISIBLE:View.GONE);
+        if(scrim!=null) scrim.setVisibility(open?View.VISIBLE:View.GONE); }
+    public void onBackPressed(){ if(sidebarOpen) toggleSidebar(false); else super.onBackPressed(); }
     String biosStatus(){ File[] f=systemDir.listFiles((d,n)->n.toLowerCase().endsWith(".bin"));
         return (f!=null&&f.length>0)?"BIOS propia lista ✓":"Sin BIOS: importa la tuya (o HLE limitado)"; }
 
@@ -107,7 +119,7 @@ public class MainActivity extends Activity {
             cont.setOnClickListener(v->play(new File(last)));
             content.addView(cont,new LinearLayout.LayoutParams(-1,dp(58))); spacer(14); }
         EditText search=new EditText(this); search.setHint("Buscar juego…"); search.setText(filter);
-        search.setTextColor(TXT); search.setHintTextColor(MUT); search.setBackground(grad(PANEL,0xFF2C2244,24)); search.setPadding(28,18,28,18);
+        search.setTextColor(TXT); search.setHintTextColor(MUT); search.setBackground(grad(PANEL,0xFF2C2244,24)); search.setPadding(dp(17),dp(11),dp(17),dp(11));
         search.addTextChangedListener(new TextWatcher(){ public void afterTextChanged(Editable e){ filter=e.toString(); refreshListOnly(); }
             public void beforeTextChanged(CharSequence s,int a,int b,int c){} public void onTextChanged(CharSequence s,int a,int b,int c){} });
         content.addView(search); spacer(14);
@@ -124,32 +136,65 @@ public class MainActivity extends Activity {
             shown++; listBox.addView(card(f,favs)); View sp=new View(this); listBox.addView(sp,new LinearLayout.LayoutParams(-1,dp(12))); }
         if(shown==0){ TextView t=tv(tab==1?"Sin favoritos todavía. Marca ⭐ en un juego.":
             "Biblioteca vacía.\n\nToca ➕ Juego e importa tus ISO, BIN/CUE, CHD o PBP propios.\nPara multidisco importa el .m3u junto a los discos.\n\nOrange PS1 no incluye juegos ni BIOS.",16,MUT,false);
-            t.setPadding(10,30,10,10); listBox.addView(t); }
+            t.setPadding(dp(6),dp(18),dp(6),dp(6)); listBox.addView(t); }
         else listBox.addView(tv(shown+" juego(s) · "+biosStatus(),13,MUT,false));
     }
+    /** Color estable por juego: la misma carátula genérica siempre se ve igual. */
+    int tint(File f,float v){ int h=(f.getName().hashCode()&0x7fffffff)%360;
+        return Color.HSVToColor(new float[]{h,.60f,v}); }
+    String initials(File f){ String[] w=pretty(f).split("\\s+"); StringBuilder sb=new StringBuilder();
+        for(String x:w){ if(x.isEmpty())continue; char c=x.charAt(0);
+            if(Character.isLetterOrDigit(c)){ sb.append(Character.toUpperCase(c)); if(sb.length()>=2)break; } }
+        return sb.length()==0?"PS":sb.toString(); }
+    String fmt(File f){ String n=f.getName(); int i=n.lastIndexOf('.'); return i>0?n.substring(i+1).toUpperCase(Locale.ROOT):"?"; }
+    TextView chip(String s,int bg,int fg){ TextView t=tv(s,10,fg,true); t.setPadding(dp(6),dp(2),dp(6),dp(2));
+        GradientDrawable g=new GradientDrawable(); g.setColor(bg); g.setCornerRadius(dp(8)); t.setBackground(g); return t; }
+    View roundIcon(String s,boolean primary,int size,View.OnClickListener l){
+        TextView t=tv(s,primary?18:20,primary?0xFF1A0E00:GOLD,true); t.setGravity(Gravity.CENTER);
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            primary?new int[]{ORANGE,GOLD}:new int[]{0x00000000,0x00000000});
+        g.setShape(GradientDrawable.OVAL); if(!primary) g.setStroke(dp(1),0x55FFFFFF); t.setBackground(g);
+        t.setOnClickListener(l); t.setClickable(true); t.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+        return t; }
     View card(File f,Set<String> favs){
         LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.HORIZONTAL);
-        c.setBackground(grad(PANEL,0xFF2A1E47,30)); c.setPadding(16,16,16,16); c.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable cbg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{PANEL,0xFF1B1530});
+        cbg.setCornerRadius(dp(18)); cbg.setStroke(dp(1),0x22FFFFFF); c.setBackground(cbg);
+        c.setPadding(dp(10),dp(10),dp(10),dp(10)); c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setElevation(dp(2));
+        GradientDrawable round=new GradientDrawable(); round.setCornerRadius(dp(14));
         File coverFile=new File(coversDir,f.getName()+".png");
-        if(coverFile.exists()){ ImageView iv=new ImageView(this);
-            iv.setImageBitmap(BitmapFactory.decodeFile(coverFile.getAbsolutePath()));
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            c.addView(iv,new LinearLayout.LayoutParams(dp(84),dp(84))); }
-        else{ TextView cover=tv("🍊\nPS1",18,0xFFFFFFFF,true); cover.setGravity(Gravity.CENTER);
-            cover.setBackground(grad(ORANGE,0xFF8A2BE2,24));
-            c.addView(cover,new LinearLayout.LayoutParams(dp(84),dp(84))); }
-        LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(18,0,8,0);
-        info.addView(tv(pretty(f),19,TXT,true));
-        info.addView(tv(f.getName()+" · "+size(f),12,MUT,false));
+        View cover;
+        Bitmap bm=coverFile.exists()?BitmapFactory.decodeFile(coverFile.getAbsolutePath()):null;
+        if(bm!=null){ ImageView iv=new ImageView(this); iv.setImageBitmap(bm); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            round.setColor(0xFF000000); iv.setBackground(round); cover=iv; }
+        else{ TextView t=tv(initials(f),26,0xFFFFFFFF,true); t.setGravity(Gravity.CENTER);
+            t.setShadowLayer(dp(2),0,dp(1),0x88000000);
+            round=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{tint(f,.85f),tint(f,.45f)});
+            round.setCornerRadius(dp(14)); t.setBackground(round); cover=t; }
+        cover.setClipToOutline(true); cover.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        c.addView(cover,new LinearLayout.LayoutParams(dp(78),dp(78)));
+        LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(12),0,dp(4),0);
+        TextView title=tv(pretty(f),17,TXT,true); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(title);
+        LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL); chips.setGravity(Gravity.CENTER_VERTICAL);
+        chips.setPadding(0,dp(5),0,0);
+        chips.addView(chip(fmt(f),0x33FFFFFF,TXT));
+        TextView sz=tv(size(f),11,MUT,false); sz.setPadding(dp(8),0,0,0); chips.addView(sz);
         long played=prefs.getLong("play_"+f.getName(),0);
-        if(played>0) info.addView(tv("Jugado: "+(played/60000)+" min",12,GOLD,false));
+        if(played>0){ TextView pl=tv("· "+(played/60000)+" min",11,GOLD,false); pl.setPadding(dp(6),0,0,0); chips.addView(pl); }
+        info.addView(chips);
         c.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        Button fav=btn(favs.contains(f.getName())?"⭐":"☆",false);
-        fav.setOnClickListener(v->{ Set<String> s=new HashSet<>(prefs.getStringSet("favs",new HashSet<>()));
-            if(s.contains(f.getName()))s.remove(f.getName()); else s.add(f.getName());
-            prefs.edit().putStringSet("favs",s).apply(); refreshListOnly(); });
-        c.addView(fav);
-        Button play=btn("▶ Jugar",true); play.setOnClickListener(v->play(f)); c.addView(play);
+        final boolean isFav=favs.contains(f.getName());
+        TextView fav=tv(isFav?"★":"☆",22,isFav?GOLD:MUT,false); fav.setGravity(Gravity.CENTER);
+        fav.setContentDescription(isFav?"Quitar de favoritos":"Marcar favorito");
+        fav.setOnClickListener(v->{ Set<String> st=new HashSet<>(prefs.getStringSet("favs",new HashSet<>()));
+            if(st.contains(f.getName()))st.remove(f.getName()); else st.add(f.getName());
+            prefs.edit().putStringSet("favs",st).apply(); refreshListOnly(); });
+        c.addView(fav,new LinearLayout.LayoutParams(dp(40),dp(48)));
+        View play=roundIcon("▶",true,48,v->play(f)); play.setContentDescription("Jugar "+pretty(f));
+        c.addView(play);
+        c.setOnClickListener(v->play(f));
         c.setOnLongClickListener(v->{ gameMenu(f); return true; });
         return c;
     }
@@ -189,7 +234,7 @@ public class MainActivity extends Activity {
     }
     void toggle(String label,String key,boolean def,String sub){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(grad(PANEL,0xFF2C2244,24)); row.setPadding(20,16,20,16);
+        row.setBackground(grad(PANEL,0xFF2C2244,24)); row.setPadding(dp(12),dp(10),dp(12),dp(10));
         LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL);
         info.addView(tv(label,17,TXT,true)); if(!sub.isEmpty())info.addView(tv(sub,12,MUT,false));
         row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -203,7 +248,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.1.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.2.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -271,7 +316,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Borrar",(a,b)->{ list.remove(w); Cheats.save(cheatsDir,f.getName(),list); cheatsMenu(f); })
                 .setNeutralButton("Cerrar",null).show();
         }).show(); }
-    void addCheat(File f){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
+    void addCheat(File f){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(24),dp(12),dp(24),dp(0));
         EditText name=new EditText(this); name.setHint("Nombre, ej. Vida infinita"); box.addView(name);
         EditText code=new EditText(this); code.setHint("Código GameShark, ej. 80012345 00FF"); box.addView(code);
         new AlertDialog.Builder(this).setTitle("➕ Truco GameShark").setView(box)
@@ -385,7 +430,7 @@ public class MainActivity extends Activity {
                 byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
             runOnUiThread(()->Toast.makeText(this,"Memory card importada ✓",Toast.LENGTH_LONG).show());
         }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"Error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
-    void webdavConfig(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
+    void webdavConfig(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(24),dp(12),dp(24),dp(0));
         EditText url=new EditText(this); url.setHint("URL carpeta WebDAV"); url.setText(prefs.getString("dav_url","")); box.addView(url);
         EditText user=new EditText(this); user.setHint("Usuario"); user.setText(prefs.getString("dav_user","")); box.addView(user);
         EditText pass=new EditText(this); pass.setHint("Contraseña"); pass.setInputType(0x81);

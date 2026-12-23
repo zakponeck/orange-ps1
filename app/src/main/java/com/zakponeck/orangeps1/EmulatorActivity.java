@@ -65,7 +65,8 @@ public class EmulatorActivity extends Activity {
                 cv.drawRect(0,0,getWidth(),getHeight(),vg); } } };
         root.addView(filterView,new FrameLayout.LayoutParams(-1,-1));
         hud=new TextView(this); hud.setTextColor(0xFFFFC24D); hud.setTextSize(13);
-        hud.setBackgroundColor(0x66000000); hud.setPadding(14,6,14,6);
+        android.graphics.drawable.GradientDrawable hb=new android.graphics.drawable.GradientDrawable();
+        hb.setColor(0x88000000); hb.setCornerRadius(dp(14)); hud.setBackground(hb); hud.setPadding(dp(10),dp(4),dp(10),dp(4));
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL); hp.topMargin=dp(8);
         root.addView(hud,hp);
         Button menu=roundBtn("☰",0xCCFF7A00); menu.setOnClickListener(v->showMenu());
@@ -97,7 +98,26 @@ public class EmulatorActivity extends Activity {
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(color); g.setStroke(2,0x88FFFFFF);
         b.setBackground(g); b.setPadding(0,0,0,0); return b; }
-    Button holdBtn(String s,int id){ Button b=roundBtn(s,0x99332255);
+    /** Estilo DualShock: símbolos de color, D-pad y gatillos en formas propias. */
+    void styleHold(Button b,String s){
+        int sym; boolean oval=false; int radius=dp(12);
+        switch(s){
+            case "△": sym=0xFF3DDC97; oval=true; break;
+            case "○": sym=0xFFFF5A64; oval=true; break;
+            case "✕": sym=0xFF5B9CFF; oval=true; break;
+            case "□": sym=0xFFF08AD8; oval=true; break;
+            default: sym=0xFFFFFFFF; }
+        android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xAA3A3350,0xAA1B1730});
+        if(oval) g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        else g.setCornerRadius(s.length()>2?dp(18):(s.equals("L1")||s.equals("L2")||s.equals("R1")||s.equals("R2")?dp(16):radius));
+        g.setStroke(dp(oval?2:1),oval?(sym&0x00FFFFFF)|0xCC000000:0x66FFFFFF);
+        b.setBackground(g); b.setTextColor(sym); b.setTextSize(s.length()>2?11:(oval?22:16));
+        b.setStateListAnimator(null); b.setAlpha(0.95f); b.setMinWidth(0); b.setMinHeight(0);
+        b.setMinimumWidth(0); b.setMinimumHeight(0); b.setPadding(0,0,0,0);
+        if(s.length()>2) b.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+    Button holdBtn(String s,int id){ Button b=roundBtn(s,0x99332255); styleHold(b,s);
         int w=s.length()>2?dp(74):dp(ctrl()); int h=s.length()>2?dp(40):dp(ctrl());
         b.setLayoutParams(new LinearLayout.LayoutParams(w,h));
         b.setOnTouchListener((v,e)->{ if(e.getAction()==MotionEvent.ACTION_DOWN){
@@ -123,7 +143,7 @@ public class EmulatorActivity extends Activity {
     View stick(final int index,String label){ final TextView t=new TextView(this); t.setText(label); t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
-        g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0x99443366); g.setStroke(2,0x88FFFFFF); t.setBackground(g);
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0x7722183A); g.setStroke(dp(2),0x88FFFFFF); t.setBackground(g);
         t.setLayoutParams(new FrameLayout.LayoutParams(dp(92),dp(92)));
         t.setOnTouchListener((v,e)->{ float cx=v.getWidth()/2f, cy=v.getHeight()/2f;
             float dx=(e.getX()-cx)/cx, dy=(e.getY()-cy)/cy;
