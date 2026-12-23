@@ -1,0 +1,4 @@
+Orange PS1
+Creditos: zakponeck (vargvikernes05@gmail.com)
+Nucleo: PCSX ReARMed (GPL-2.0), proyecto libretro. Ver LICENSE-PCSX-ReARMed.txt
+Sin juegos ni BIOS incluidos: importa tu BIOS y tus juegos propios.
