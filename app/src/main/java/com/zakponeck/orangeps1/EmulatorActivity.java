@@ -70,9 +70,11 @@ public class EmulatorActivity extends Activity {
     int intPref(String k,int def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
         return v<0?prefs.getInt(k,def):v; }
 
+    void applyAspect(){ if(screen==null)return; int a=prefs.getInt("aspect",0);
+        screen.setScaleType(a==1?ImageView.ScaleType.FIT_XY:a==2?ImageView.ScaleType.CENTER:ImageView.ScaleType.FIT_CENTER); }
     void buildUi(){ computeCtrl();
         FrameLayout root=new FrameLayout(this); root.setBackgroundColor(Color.BLACK);
-        screen=new ImageView(this); screen.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        screen=new ImageView(this); applyAspect();
         root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
         filterView=new View(this){ Paint scanPaint, vigPaint; int builtMode=-1,builtW=0,builtH=0;
             protected void onDraw(Canvas cv){ super.onDraw(cv);
@@ -283,6 +285,7 @@ public class EmulatorActivity extends Activity {
         menuOpen=true; clearButtons(); syncPause();
         String[] items={"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
             "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
+            "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.min(prefs.getInt("aspect",0),2)],
             "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
             server==null?"👥 Crear sala WiFi (2-4 + espectadores)":"👥 Sala activa: "+guests.size()+" en sala",
             "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"};
@@ -304,13 +307,15 @@ public class EmulatorActivity extends Activity {
             else if(w==7){ int f=(intPref("filter",0)+1)%4;
                 prefs.edit().putInt("pg_filter_"+game.getName(),f).apply();
                 filterView.invalidate(); menuOpen=false; syncPause(); toast("Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[f]); }
-            else if(w==8){ capture(false); menuOpen=false; syncPause(); }
-            else if(w==9){ capture(true); menuOpen=false; syncPause(); }
-            else if(w==10){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
-            else if(w==11){ startMp4(); menuOpen=false; syncPause(); }
-            else if(w==12){ if(server==null){createRoomDialog();} else roomMenu(); }
-            else if(w==13){ chatDialog(); }
-            else if(w==14){ menuOpen=false; syncPause(); }
+            else if(w==8){ int a=(prefs.getInt("aspect",0)+1)%3; prefs.edit().putInt("aspect",a).apply();
+                applyAspect(); menuOpen=false; syncPause(); toast("Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[a]); }
+            else if(w==9){ capture(false); menuOpen=false; syncPause(); }
+            else if(w==10){ capture(true); menuOpen=false; syncPause(); }
+            else if(w==11){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
+            else if(w==12){ startMp4(); menuOpen=false; syncPause(); }
+            else if(w==13){ if(server==null){createRoomDialog();} else roomMenu(); }
+            else if(w==14){ chatDialog(); }
+            else if(w==15){ menuOpen=false; syncPause(); }
             else finish();
         }).setOnCancelListener(d->{menuOpen=false; syncPause();}).show(); }
     File stateFile(int slot){ return new File(statesDir,game.getName()+".state"+slot); }

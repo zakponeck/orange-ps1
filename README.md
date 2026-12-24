@@ -5,6 +5,12 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.7.0
+- **🏅 RetroAchievements (perfil):** en Logros y Ajustes, vincula tu usuario + API key (solo en tu teléfono, sin contraseña) y consulta puntos hardcore/softcore; botón para abrir retroachievements.org. Honesto: sin rcheevos en PCSX ReARMed no hay desbloqueo oficial dentro del juego.
+- **🎨 3 temas nuevos:** Negro OLED, Rojo y Cian (8 en total).
+- **🖥 Aspecto de pantalla:** Original / Pantalla completa / Centrado sin estirar, en Ajustes y en el menú de partida (☰).
+- Gráficos honestos: sin PGXP/Vulkan/upscaling tipo DuckStation porque PCSX ReARMed no los ofrece; la mejora sigue siendo 2x NEON + filtros CRT/scanlines.
+
 ## v1.6.0
 - **📂 Añadir sin copiar (archivo o carpeta):** ISO/BIN/CHD/PBP/IMG/MDF/CBN/EXE se quedan donde están y se leen en sitio por el permiso de Android; ya no se duplica el juego ni pesa doble. Quitarlo de la biblioteca no borra tu archivo. Memory card, estados, portadas y trucos siguen igual (por nombre de juego). Cambiar disco también va sin copiar.
 - **Límite honesto del ZIP:** el núcleo PCSX ReARMed no lee ZIP directo como ePSXe (sus formatos son bin/cue/img/mdf/pbp/toc/cbn/m3u/chd/iso/exe), así que un ZIP elegido en ➕ Importar juego se descomprime atómicamente en la biblioteca. CUE/M3U/TOC necesitan sus archivos hermanos: se importan copiando junto a ellos.
@@ -27,7 +33,7 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 - Ajustes por juego (2x, frameskip, sticks, controles, mando), estadísticas y logros locales
 - Respaldo ZIP (estados, memory cards, portadas, trucos) y WebDAV propio; exportar/importar memory cards
 - Multijugador WiFi 2-4: el anfitrión crea sala en el menú de partida, invitados se unen por IP en la misma WiFi y mandan sus controles
-- Temas: Naranja, Morado, Azul, Verde, Rosa
+- Temas: Naranja, Morado, Azul, Verde, Rosa, Negro OLED, Rojo, Cian
 - Android 7+ (API 24), universal arm64/ARM/x86_64/x86
 - **v1.5.0:** colecciones por etiquetas (buscar por juego/archivo/etiqueta), orden de biblioteca (nombre/más jugado/reciente/tamaño) y portadas online en lote solo para las que faltan, a pedido
 - **v1.5.0:** trucos GameShark con búsqueda y favoritos ⭐; perfiles por juego Equilibrado C75 / Rendimiento C75 / Calidad (2x+CRT) además de ajustes finos por juego

@@ -18,8 +18,10 @@ public class MainActivity extends Activity {
     static final int TXT=0xFFF5F0FF, MUT=0xFFB9AED6;
     static final int[][] THEMES={{0xFF14101F,0xFF211A33,0xFFFF7A00,0xFFFFC24D},
         {0xFF150F24,0xFF2A1B4A,0xFF9B5CFF,0xFFD6B3FF},{0xFF0B1626,0xFF16283F,0xFF2EA6FF,0xFF8AD8FF},
-        {0xFF0E1F16,0xFF18301F,0xFF3ED97E,0xFFB7F0C9},{0xFF24101C,0xFF3A1B2E,0xFFFF5C9E,0xFFFFC2D9}};
-    static final String[] THEME_NAMES={"Naranja","Morado","Azul","Verde","Rosa"};
+        {0xFF0E1F16,0xFF18301F,0xFF3ED97E,0xFFB7F0C9},{0xFF24101C,0xFF3A1B2E,0xFFFF5C9E,0xFFFFC2D9},
+        {0xFF000000,0xFF101010,0xFFFF7A00,0xFFFFC24D},{0xFF200D0D,0xFF331414,0xFFFF4D4D,0xFFFFB3B3},
+        {0xFF06202A,0xFF0C3038,0xFF19D3DA,0xFFA8F0F2}};
+    static final String[] THEME_NAMES={"Naranja","Morado","Azul","Verde","Rosa","Negro OLED","Rojo","Cian"};
     static final String[] EXTS={".iso",".bin",".cue",".chd",".pbp",".img",".m3u",".mdf",".toc",".cbn",".exe"};
     File gamesDir, systemDir, saveDir, statesDir, coversDir, cheatsDir, baseDir;
     File pendingCover;
@@ -270,16 +272,20 @@ public class MainActivity extends Activity {
         choice("Región", "region", new String[]{"Automática","NTSC","PAL"});
         choice("Tamaño de controles", "ctrlsize", new String[]{"Normal","Grande","Pequeño"});
         choice("Filtro de pantalla", "filter", new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"});
+        choice("Aspecto de pantalla", "aspect", new String[]{"Original (4:3 aprox.)","Pantalla completa","Centrado sin estirar"});
+        content.addView(tv("Gráficos honestos: PCSX ReARMed no ofrece PGXP, Vulkan ni upscaling tipo DuckStation; Orange ofrece mejora 2x NEON, filtros CRT/scanlines y aspecto. No se finge lo que el núcleo no hace.",13,MUT,false)); spacer(10);
         toggle("Rebobinar (guardar puntos cada 3 s)", "rewind", true, "En el menú de partida: ⏪ Rebobinar.");
         content.addView(tv("♿ Accesibilidad y mando",18,TXT,true)); spacer(8);
         toggle("Botones grandes en biblioteca", "big_ui", false, "Texto y botones más grandes. Reabre Ajustes para verlo en todo.");
         toggle("Controles de partida más opacos", "ctrl_opaque", false, "Botones táctiles casi sólidos, se ven mejor sobre el juego.");
         Button mapB=btn("🎮 Mapeo de mando físico",false); mapB.setOnClickListener(v->gamepadMap());
         content.addView(mapB,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
-        Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.min(prefs.getInt("theme",0),4)],false);
+        Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.min(prefs.getInt("theme",0),THEME_NAMES.length-1)],false);
         theme.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tema").setItems(THEME_NAMES,(d,w)->{
             prefs.edit().putInt("theme",w).apply(); recreate(); }).show());
         content.addView(theme,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
+        Button ra=btn("🏅 RetroAchievements: perfil y puntos",false); ra.setOnClickListener(v->raConfig());
+        content.addView(ra,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
         Button bios=btn("💾 Importar BIOS propia",true); bios.setOnClickListener(v->pickBios()); content.addView(bios); spacer(10);
         content.addView(tv(biosStatus()+"\nCarpeta: "+systemDir.getAbsolutePath(),13,MUT,false));
     }
@@ -299,7 +305,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.6.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP de un archivo se leen en sitio desde tu carpeta, sin duplicar. El núcleo PCSX no lee ZIP directo: un ZIP importado se descomprime; CUE/M3U se importan con sus hermanos.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.7.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP de un archivo se leen en sitio desde tu carpeta, sin duplicar. El núcleo PCSX no lee ZIP directo: un ZIP importado se descomprime; CUE/M3U se importan con sus hermanos.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -541,7 +547,54 @@ public class MainActivity extends Activity {
             {"🖼 Primera portada",coversDir.listFiles()!=null&&coversDir.listFiles().length>0}};
         for(Object[] a:list){ boolean ok=(Boolean)a[1];
             content.addView(tv((ok?"🏆 ":"🔒 ")+a[0],17,ok?GOLD:MUT,ok)); spacer(8); }
-        content.addView(tv("Logros solo locales, sin cuentas ni servidor.",13,MUT,false)); }
+        content.addView(tv("Logros de arriba: solo locales, sin cuentas ni servidor.",13,MUT,false)); spacer(14);
+        content.addView(tv("🏅 RetroAchievements",20,TXT,true)); spacer(8);
+        String raUser=prefs.getString("ra_user",""), raSum=prefs.getString("ra_summary","");
+        content.addView(tv(raUser.isEmpty()?"Sin cuenta vinculada todavía.":("Cuenta: "+raUser+(raSum.isEmpty()?"":"\n"+raSum)),15,TXT,false)); spacer(8);
+        content.addView(tv("Consulta tu perfil y puntos con tu usuario y tu API key (se guarda solo en tu teléfono, nunca se pide tu contraseña). Honesto: sin rcheevos integrado en PCSX ReARMed no hay desbloqueo oficial dentro del juego; esto es consulta de perfil, no logros en partida.",13,MUT,false)); spacer(10);
+        Button raB=btn(raUser.isEmpty()?"🏅 Vincular RetroAchievements":"🏅 Consultar perfil RetroAchievements",true);
+        raB.setOnClickListener(v->raConfig()); content.addView(raB,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
+        Button raWeb=btn("🌐 Abrir retroachievements.org",false);
+        raWeb.setOnClickListener(v->{ try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://retroachievements.org/")));}catch(Exception e){Toast.makeText(this,"Sin navegador disponible",Toast.LENGTH_LONG).show();} });
+        content.addView(raWeb,new LinearLayout.LayoutParams(-1,dp(54))); }
+    void raConfig(){
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(20),dp(8),dp(20),dp(4));
+        EditText user=new EditText(this); user.setHint("Usuario RetroAchievements"); user.setText(prefs.getString("ra_user",""));
+        user.setTextColor(TXT); user.setHintTextColor(MUT); user.setSingleLine(true); user.setMinHeight(dp(52)); col.addView(user);
+        EditText key=new EditText(this); key.setHint("API key (solo en tu teléfono; déjala vacía para conservar la guardada)");
+        key.setTextColor(TXT); key.setHintTextColor(MUT); key.setSingleLine(true); key.setMinHeight(dp(52));
+        key.setInputType(129); col.addView(key);
+        new AlertDialog.Builder(this).setTitle("🏅 RetroAchievements (perfil)").setView(col)
+            .setMessage("Consulta puntos hardcore/softcore. No pide tu contraseña. El desbloqueo dentro del juego no está en PCSX ReARMed (sin rcheevos).")
+            .setPositiveButton("Consultar",(d,w)->{
+                String u=user.getText().toString().trim(); if(u.isEmpty())u=prefs.getString("ra_user","");
+                String k=key.getText().toString().trim(); if(k.isEmpty())k=prefs.getString("ra_key","");
+                final String fu=u, fk=k;
+                if(fu.isEmpty()||fk.isEmpty()){ Toast.makeText(this,"Falta usuario o API key de RetroAchievements",Toast.LENGTH_LONG).show(); return; }
+                prefs.edit().putString("ra_user",fu).putString("ra_key",fk).apply();
+                Toast.makeText(this,"Consultando RetroAchievements…",Toast.LENGTH_SHORT).show();
+                new Thread(()->{ try{
+                    String url="https://retroachievements.org/API/API_GetUserSummary.php?z="+java.net.URLEncoder.encode(fu,"UTF-8")
+                        +"&y="+java.net.URLEncoder.encode(fk,"UTF-8")+"&u="+java.net.URLEncoder.encode(fu,"UTF-8")+"&g=5&a=5";
+                    java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                    if(c.getResponseCode()!=200) throw new IOException("servidor respondió "+c.getResponseCode());
+                    ByteArrayOutputStream bos=new ByteArrayOutputStream(); byte[] buf=new byte[8192]; int n;
+                    try(InputStream in=c.getInputStream()){ while((n=in.read(buf))>0)bos.write(buf,0,n); }
+                    String body=bos.toString("UTF-8");
+                    String pts=raField(body,"TotalPoints"), soft=raField(body,"TotalSoftcorePoints");
+                    if(pts.equals("?")||soft.equals("?")) throw new IOException("usuario o API key no válidos");
+                    String sum=pts+" puntos hardcore · "+soft+" softcore";
+                    prefs.edit().putString("ra_summary",sum).apply();
+                    runOnUiThread(()->{ Toast.makeText(this,fu+": "+sum,Toast.LENGTH_LONG).show(); if(tab==5)refresh(); });
+                }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"RetroAchievements falló: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start();
+            }).setNegativeButton("Cancelar",null).show(); }
+    static String raField(String json,String name){
+        int i=json.indexOf("\""+name+"\""); if(i<0)return "?";
+        int c=json.indexOf(':',i); if(c<0)return "?";
+        int j=c+1; while(j<json.length()&&" \t\n".indexOf(json.charAt(j))>=0)j++;
+        int k=j; while(k<json.length()&&Character.isDigit(json.charAt(k)))k++;
+        return k>j?json.substring(j,k):"?"; }
     int collectionCount(){ Set<String> s=new HashSet<>();
         for(Entry e:entries()) s.addAll(tagsOf(e.dummy())); return s.size(); }
     boolean hasCheat(){ for(Entry e:entries()) if(!Cheats.load(cheatsDir,e.name).isEmpty())return true; return false; }
