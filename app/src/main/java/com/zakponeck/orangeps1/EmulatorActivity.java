@@ -26,7 +26,7 @@ public class EmulatorActivity extends Activity {
     long frameTargetNs=16666667L; int ctrlDp=62, stickDp=92;
     ImageView screen; TextView hud;
     SharedPreferences prefs; Vibrator vib;
-    int speed=1; long startMs; int frames=0; long fpsMs;
+    int speed=1; long startMs; int frames=0, emuFrames=0; long fpsMs;
     long audioWrittenFrames=0; int audioCapFrames=4096; boolean perfLight=false;
     static final int REQ_DISC=20;
     File cheatsDir; boolean guest=false; String guestIp=null;
@@ -295,12 +295,15 @@ public class EmulatorActivity extends Activity {
         Native.setCoreOption("pcsx_rearmed_bios","auto");
         Native.setCoreOption("pcsx_rearmed_drc","enabled");
         Native.setCoreOption("pcsx_rearmed_psxclock","auto");
-        Native.setCoreOption("pcsx_rearmed_cd_readahead","12");
+        Native.setCoreOption("pcsx_rearmed_cd_readahead",perfLight?"32":"12");
         Native.setCoreOption("pcsx_rearmed_gpu_thread_rendering","auto");
-        Native.setCoreOption("pcsx_rearmed_spu_thread","disabled"); // hilo SPU: glitches y musica ausente en algunos juegos
-        Native.setCoreOption("pcsx_rearmed_spu_reverb","enabled");
-        Native.setCoreOption("pcsx_rearmed_nocdaudio","enabled"); // CD-DA: musica de menu/pistas
-        Native.setCoreOption("pcsx_rearmed_noxadecoding","enabled"); // XA: musica/voces XA
+        Native.setCoreOption("pcsx_rearmed_spu_thread",perfLight?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_spu_reverb",perfLight?"disabled":"enabled");
+        // Claves heredadas invertidas en PCSX ReARMed: "disabled" en
+        // nocdaudio/noxadecoding es lo que ACTIVA CD-DA/XA (Config.Cdda/Xa=1).
+        // Poner "enabled" apagaba la musica de menu (bug v1.9.0).
+        Native.setCoreOption("pcsx_rearmed_nocdaudio","disabled");
+        Native.setCoreOption("pcsx_rearmed_noxadecoding","disabled");
         Native.setCoreOption("pcsx_rearmed_spu_interpolation",perfLight?"simple":"gaussian");
         Native.setCoreOption("pcsx_rearmed_scale_hires",perfLight?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",(!perfLight&&boolPref("enhance",false))?"enabled":"disabled");
@@ -308,9 +311,10 @@ public class EmulatorActivity extends Activity {
         boolean fs=perfLight||boolPref("frameskip",false);
         Native.setCoreOption("pcsx_rearmed_frameskip_type",fs?"auto":"disabled"); // solo si el audio se queda sin datos, no por umbral
         Native.setCoreOption("pcsx_rearmed_frameskip_threshold","33");
+        Native.setCoreOption("pcsx_rearmed_frameskip_interval","1");
         Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"ports 1 and 2":"disabled");
         int region=prefs.getInt("region",0);
-        Native.setCoreOption("pcsx_rearmed_region",region==1?"ntsc":(region==2?"pal":"auto"));
+        Native.setCoreOption("pcsx_rearmed_region",region==1?"NTSC":(region==2?"PAL":"auto"));
         Native.setCoreOption("pcsx_rearmed_memcard1","shared");
         Native.setCoreOption("pcsx_rearmed_memcard2","shared");
     }
@@ -337,7 +341,7 @@ public class EmulatorActivity extends Activity {
         int rate=Native.sampleRate(); if(rate<8000)rate=44100;
         int min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
         audio=new AudioTrack(AudioManager.STREAM_MUSIC,rate,AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT,Math.max(min,8192),AudioTrack.MODE_STREAM);
+            AudioFormat.ENCODING_PCM_16BIT,Math.max(min,16384),AudioTrack.MODE_STREAM);
         int fx=Native.fpsX100(); if(fx>1000&&fx<24000)frameTargetNs=100000000000L/fx;
         try{ audioCapFrames=Math.max(512,audio.getBufferSizeInFrames()); }catch(Exception ex){}
         audio.play(); running=true; emuStarted=true; startMs=System.currentTimeMillis(); fpsMs=startMs;
@@ -364,7 +368,7 @@ public class EmulatorActivity extends Activity {
                     while(rewindBuf.size()>10)rewindBuf.removeFirst(); } } }
             int wh=Native.copyFrame(frameBuf); int w=wh&0xFFFF,h=(wh>>16)&0xFFFF;
             long seq=Native.frameSeq(); boolean newFrame=seq!=lastFrameSeq; lastFrameSeq=seq;
-            if(newFrame)frames+=speed;
+            emuFrames+=speed; if(newFrame)frames+=speed;
             if(w>0&&h>0&&newFrame){ bmpIdx^=1;
                 if(bitmaps[bmpIdx]==null||bitmaps[bmpIdx].getWidth()!=w||bitmaps[bmpIdx].getHeight()!=h)
                     bitmaps[bmpIdx]=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
@@ -381,8 +385,10 @@ public class EmulatorActivity extends Activity {
                         frameSender.execute(()->sendFrameToGuests(snap)); else snap.recycle(); } }
             int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null){ int aw=speed>1?audio.write(abuf,0,n,AudioTrack.WRITE_NON_BLOCKING):audio.write(abuf,0,n); if(aw>0)audioWrittenFrames+=aw/2; }
             long now=System.currentTimeMillis();
-            if(now-fpsMs>=1000){ final int fps=frames; frames=0; fpsMs=now;
-                runOnUiThread(()->hud.setText(fps+" FPS · "+game.getName())); }
+            if(now-fpsMs>=1000){ final int fps=emuFrames; final int uniq=frames; emuFrames=0; frames=0; fpsMs=now;
+                // FPS = velocidad de emulacion; unicos = frames nuevos del juego
+                // (muchos menus/juegos PS1 dibujan 30 unicos a velocidad completa).
+                runOnUiThread(()->hud.setText(fps+" FPS ("+uniq+" únicos) · "+game.getName())); }
             // Pacing por deadline absoluto: el redondeo de sleep no se acumula
             // (antes cada frame dormia de mas y el juego iba lento aunque el
             // contador de vueltas dijera 59 FPS).

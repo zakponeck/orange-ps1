@@ -5,6 +5,12 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.10.0
+- **🎵 Música de menú Pac-Man corregida de raíz:** las claves heredadas `nocdaudio`/`noxadecoding` de PCSX ReARMed van invertidas; en v1.9.0 se pusieron en `enabled` y eso **apagaba** CD-DA/XA. Ahora van en `disabled`, que es lo que activa `Config.Cdda/Xa=1` en el núcleo. Nota honesta: un `.bin` suelto sin su `.cue` aún puede perder pistas CD-DA; BIN+CUE o CHD conserva las pistas.
+- **⚡ Adiós baja a 30 por el perfil:** se restaura el perfil ligero tipo ePSXe de v1.8.0 (SPU en hilo, reverb apagado en ligero, CD read-ahead 32) que v1.9.0 había invertido, y el buffer de audio vuelve a 16 KB para no disparar frameskip por falsos underruns. Frameskip auto con intervalo máximo 1.
+- **HUD honesto:** muestra velocidad de emulación y frames únicos por separado, p. ej. `60 FPS (30 únicos)`: muchos menús/juegos PS1 dibujan 30 frames únicos a velocidad completa; eso ya no se lee como que la emulación bajó a 30.
+- Región NTSC/PAL con el valor exacto que espera el núcleo (antes minúsculas caían en PAL).
+
 ## v1.9.0
 - **🐌 Lentitud con 59 FPS corregida:** el contador ahora cuenta frames nuevos presentados (no vueltas del bucle ni duplicados), no se repinta el mismo frame y el ritmo va por deadline absoluto sin acumular el redondeo de `sleep` (antes el juego podía ir lento aunque el HUD dijera 59). Frameskip ligero solo cuando el audio se queda sin datos, no por umbral.
 - **🎵 Música de menú (CD/XA):** audio CD-DA y decodificación XA activados explícitamente, SPU sin hilo (causaba glitches/música ausente en algunos juegos) y reverb encendido. Nota honesta: un `.bin` suelto sin su `.cue` puede perder pistas CD-DA; con BIN+CUE o CHD la música de pistas suena completa.
