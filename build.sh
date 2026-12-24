@@ -16,7 +16,24 @@ echo "PCSX ReARMed $(git -C "$WORK/pcsx" rev-parse HEAD)"
 cp "$WORK/pcsx/COPYING" app/src/main/assets/LICENSE-PCSX-ReARMed.txt
 
 # REUSE_LIBS=1: reutiliza libpcsx/liborange ya compiladas en .build/apk/lib
-if [ "${REUSE_LIBS:-}" = "1" ]; then
+# REUSE_CORE=1: reutiliza solo libpcsx y recompila el puente Orange
+if [ "${REUSE_CORE:-}" = "1" ]; then
+  for ABI in $ABIS; do
+    [ -f "$WORK/apk/lib/$ABI/libpcsx.so" ] || { echo "REUSE_CORE=1 pero falta libpcsx de $ABI"; exit 1; }
+    case "$ABI" in
+      arm64-v8a) TRIPLE=aarch64-linux-android24;;
+      armeabi-v7a) TRIPLE=armv7a-linux-androideabi24;;
+      x86_64) TRIPLE=x86_64-linux-android24;;
+      x86) TRIPLE=i686-linux-android24;;
+    esac
+    "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+      --target="$TRIPLE" -O3 -DNDEBUG -fPIC -shared -Wl,-z,max-page-size=16384 \
+      -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+      app/src/main/cpp/orange_bridge.c -o "$WORK/apk/lib/$ABI/liborange.so" -ldl -llog
+    "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$WORK/apk/lib/$ABI/liborange.so" || true
+  done
+  echo "Reutilizando libpcsx, puente Orange recompilado"
+elif [ "${REUSE_LIBS:-}" = "1" ]; then
   for ABI in $ABIS; do
     [ -f "$WORK/apk/lib/$ABI/libpcsx.so" ] && [ -f "$WORK/apk/lib/$ABI/liborange.so" ] || {
       echo "REUSE_LIBS=1 pero faltan librerías de $ABI en $WORK/apk/lib"; exit 1; }

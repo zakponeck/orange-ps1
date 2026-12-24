@@ -39,6 +39,8 @@ public class EmulatorActivity extends Activity {
     String roomName="Sala Orange", roomPass="", myName="Jugador", guestPass=""; boolean spectator=false;
     Socket guestSocket; PrintWriter guestOut; volatile boolean netRun=false;
     View filterView;
+    FrameLayout rootView; View drawerScrim; LinearLayout drawer; LinearLayout drawerItems;
+    boolean drawerOpen=false, drawerDragOpening=false; long lastFrameSeq=-1; long nextDeadlineNs=0;
 
     protected void onCreate(Bundle b){ super.onCreate(b);
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
@@ -65,7 +67,7 @@ public class EmulatorActivity extends Activity {
         // En vertical estrecho, cruceta+botones (6 botones) deben caber sin encimarse
         int fit=(wDp-28)/6;
         ctrlDp=Math.max(42,Math.min(want,fit));
-        stickDp=wDp<hDp?Math.max(64,Math.min(92,wDp/4)):92; }
+        stickDp=wDp<hDp?Math.max(60,Math.min(72,wDp/5)):78; }
     boolean boolPref(String k,boolean def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
         return v<0?prefs.getBoolean(k,def):v==1; }
     int intPref(String k,int def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
@@ -98,33 +100,127 @@ public class EmulatorActivity extends Activity {
         hud.setSingleLine(true); hud.setEllipsize(android.text.TextUtils.TruncateAt.END); hud.setMaxWidth(dp(300));
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL); hp.topMargin=dp(8);
         root.addView(hud,hp);
-        Button menu=roundBtn("☰",0xCCFF7A00); menu.setOnClickListener(v->showMenu());
+        Button menu=roundBtn("☰",0xCCFF7A00); menu.setOnClickListener(v->{ if(drawerOpen)closeDrawer(); else showMenu(); });
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.TOP|Gravity.RIGHT); mp.setMargins(0,dp(10),dp(12),0);
         root.addView(menu,mp);
-        // L/R arriba
-        LinearLayout topL=new LinearLayout(this); topL.addView(holdBtn("L2",Native.L2)); topL.addView(holdBtn("L1",Native.L1));
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT); lp.setMargins(dp(10),dp(10),0,0); root.addView(topL,lp);
-        LinearLayout topR=new LinearLayout(this); topR.addView(holdBtn("R1",Native.R1)); topR.addView(holdBtn("R2",Native.R2));
-        FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT); rp.setMargins(0,dp(70),dp(70),0); root.addView(topR,rp);
-        // D-pad izquierda abajo
-        root.addView(dpad(),bottomParams(Gravity.LEFT,10,86));
-        // △○✕□ derecha abajo
-        root.addView(faceButtons(),bottomParams(Gravity.RIGHT,10,86));
-        // SELECT START centro abajo
-        LinearLayout ss=new LinearLayout(this); ss.addView(holdBtn("SELECT",Native.SELECT)); ss.addView(holdBtn("START",Native.START));
-        FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL); sp.bottomMargin=dp(14); root.addView(ss,sp);
+        // L/R alineados en la misma fila y altura, con hueco entre botones
+        LinearLayout topL=new LinearLayout(this); topL.addView(shoulderBtn("L2",Native.L2));
+        View gapL=new View(this); gapL.setLayoutParams(new LinearLayout.LayoutParams(dp(6),1)); topL.addView(gapL);
+        topL.addView(shoulderBtn("L1",Native.L1));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT); lp.setMargins(dp(12),dp(12),0,0); root.addView(topL,lp);
+        LinearLayout topR=new LinearLayout(this); topR.addView(shoulderBtn("R1",Native.R1));
+        View gapR=new View(this); gapR.setLayoutParams(new LinearLayout.LayoutParams(dp(6),1)); topR.addView(gapR);
+        topR.addView(shoulderBtn("R2",Native.R2));
+        FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT); rp.setMargins(0,dp(12),dp(76),0); root.addView(topR,rp);
+        int wDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+        int hDp=(int)(getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density);
+        boolean landscape=wDp>hDp;
+        int cluster=clusterSize();
+        int clusterBottom=landscape?86:118;
+        root.addView(dpad(),bottomParams(Gravity.LEFT,12,clusterBottom));
+        root.addView(faceButtons(),bottomParams(Gravity.RIGHT,12,clusterBottom));
+        LinearLayout ss=new LinearLayout(this); ss.addView(holdBtn("SELECT",Native.SELECT));
+        View gapS=new View(this); gapS.setLayoutParams(new LinearLayout.LayoutParams(dp(10),1)); ss.addView(gapS);
+        ss.addView(holdBtn("START",Native.START));
+        FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        sp.bottomMargin=dp(landscape?16:30); root.addView(ss,sp);
         if(boolPref("sticks",true)){
-            int side=ctrlDp*3+18;
-            FrameLayout.LayoutParams s1=bottomParams(Gravity.LEFT,side,14); s1.width=dp(stickDp); s1.height=dp(stickDp);
+            int side=landscape?12+cluster+14:16;
+            int sb=landscape?16:14;
+            FrameLayout.LayoutParams s1=bottomParams(Gravity.LEFT,side,sb); s1.width=dp(stickDp); s1.height=dp(stickDp);
             root.addView(stick(0,"L3"),s1);
-            FrameLayout.LayoutParams s2=bottomParams(Gravity.RIGHT,side,14); s2.width=dp(stickDp); s2.height=dp(stickDp);
+            FrameLayout.LayoutParams s2=bottomParams(Gravity.RIGHT,side,sb); s2.width=dp(stickDp); s2.height=dp(stickDp);
             root.addView(stick(1,"R3"),s2);
         }
+        buildDrawer(root);
+        rootView=root;
         setContentView(root);
     }
     FrameLayout.LayoutParams bottomParams(int grav,int side,int bottom){
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|grav);
         if(grav==Gravity.LEFT)p.leftMargin=dp(side); else p.rightMargin=dp(side); p.bottomMargin=dp(bottom); return p; }
+    int clusterSize(){ return dp(ctrl())+2*dp((int)(ctrl()*0.68f)); }
+    Button shoulderBtn(String s,int id){ Button b=holdBtn(s,id);
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(50),dp(50))); b.setTextSize(15); return b; }
+    View diamond(String up,int upId,String left,int leftId,String right,int rightId,String down,int downId){
+        FrameLayout f=new FrameLayout(this); int size=clusterSize(); int off=dp((int)(ctrl()*0.68f));
+        f.setLayoutParams(new FrameLayout.LayoutParams(size,size));
+        String[] labels={up,left,right,down}; int[] ids={upId,leftId,rightId,downId};
+        int[][] pos={{off,0},{0,off},{2*off,off},{off,2*off}};
+        for(int i=0;i<4;i++){ Button b=holdBtn(labels[i],ids[i]);
+            FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(ctrl()),dp(ctrl()));
+            p.leftMargin=pos[i][0]; p.topMargin=pos[i][1]; f.addView(b,p); }
+        return f; }
+    void buildDrawer(FrameLayout root){
+        drawerScrim=new View(this); drawerScrim.setBackgroundColor(0x88000000);
+        drawerScrim.setVisibility(View.GONE);
+        drawerScrim.setOnClickListener(v->closeDrawer());
+        root.addView(drawerScrim,new FrameLayout.LayoutParams(-1,-1));
+        drawer=new LinearLayout(this); drawer.setOrientation(LinearLayout.VERTICAL);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xFF2A1B4A,0xFF171024});
+        drawer.setBackground(bg); drawer.setPadding(dp(14),dp(16),dp(14),dp(16));
+        TextView title=new TextView(this); title.setText("☰ Menú"); title.setTextColor(0xFFFFC24D);
+        title.setTextSize(18); title.setTypeface(Typeface.DEFAULT_BOLD); drawer.addView(title);
+        TextView hint=new TextView(this); hint.setText("Desliza → o toca fuera para cerrar");
+        hint.setTextColor(0xFFB9AED6); hint.setTextSize(12); hint.setPadding(0,dp(2),0,dp(10)); drawer.addView(hint);
+        ScrollView scroll=new ScrollView(this); drawerItems=new LinearLayout(this);
+        drawerItems.setOrientation(LinearLayout.VERTICAL); scroll.addView(drawerItems);
+        drawer.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        int wDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+        int dw=dp(Math.min(320,Math.max(240,wDp-70)));
+        FrameLayout.LayoutParams dpms=new FrameLayout.LayoutParams(dw,-1,Gravity.RIGHT);
+        drawer.setLayoutParams(dpms); drawer.setVisibility(View.GONE);
+        root.addView(drawer);
+        // Arrastre del propio cajón para cerrarlo deslizando a la derecha
+        final float[] dragX={0}; final boolean[] dragging={false};
+        drawer.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
+            if(act==MotionEvent.ACTION_DOWN){ dragX[0]=e.getRawX(); dragging[0]=false; return false; }
+            if(act==MotionEvent.ACTION_MOVE){ float dx=e.getRawX()-dragX[0];
+                if(dx>dp(12))dragging[0]=true;
+                if(dragging[0]){ drawer.setTranslationX(Math.max(0,dx)); return true; } return false; }
+            if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL){
+                if(dragging[0]){ if(drawer.getTranslationX()>drawer.getWidth()/3f)closeDrawer();
+                    else drawer.animate().translationX(0).setDuration(160).start();
+                    dragging[0]=false; return true; } }
+            return false; });
+        // Franja del borde derecho: deslizar ← abre el menú sin tocar ☰
+        View edge=new View(this);
+        FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(22),-1,Gravity.RIGHT);
+        edge.setLayoutParams(ep); root.addView(edge);
+        final float[] edgeX={0}; final boolean[] edgeDrag={false};
+        edge.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
+            if(drawerOpen)return false;
+            if(act==MotionEvent.ACTION_DOWN){ edgeX[0]=e.getRawX(); edgeDrag[0]=false; return true; }
+            if(act==MotionEvent.ACTION_MOVE){ float dx=edgeX[0]-e.getRawX();
+                if(dx>dp(18)&&!edgeDrag[0]){ edgeDrag[0]=true; drawerDragOpening=true; showMenu(); drawerDragOpening=false; }
+                if(edgeDrag[0]){ float w=drawer.getWidth()>0?drawer.getWidth():dp(300);
+                    drawer.setTranslationX(Math.max(0,w-dx)); return true; } return true; }
+            if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL){
+                if(edgeDrag[0]){ float w=drawer.getWidth()>0?drawer.getWidth():dp(300);
+                    if(drawer.getTranslationX()<w*0.66f)animateDrawerOpen();
+                    else closeDrawer();
+                    edgeDrag[0]=false; } return true; }
+            return true; });
+    }
+    void openDrawerVisual(boolean fromDrag){
+        drawerOpen=true; drawerScrim.setVisibility(View.VISIBLE); drawer.setVisibility(View.VISIBLE);
+        if(drawerDragOpening){ drawer.setTranslationX(drawer.getWidth()>0?drawer.getWidth():dp(300)); }
+        else if(!fromDrag){ drawer.post(()->{ drawer.setTranslationX(drawer.getWidth());
+            drawer.animate().translationX(0).setDuration(200).start(); }); }
+        else drawer.setTranslationX(drawer.getWidth()>0?drawer.getWidth():dp(300));
+    }
+    void animateDrawerOpen(){ drawerOpen=true; drawerScrim.setVisibility(View.VISIBLE);
+        drawer.setVisibility(View.VISIBLE);
+        drawer.animate().translationX(0).setDuration(180).start(); }
+    void closeDrawer(){ if(!drawerOpen&&drawer.getVisibility()!=View.VISIBLE)return;
+        drawerOpen=false; menuOpen=false; syncPause();
+        float w=drawer.getWidth()>0?drawer.getWidth():dp(300);
+        drawer.animate().translationX(w).setDuration(180)
+            .withEndAction(()->{ drawer.setVisibility(View.GONE); drawerScrim.setVisibility(View.GONE);
+                drawer.setTranslationX(0); }).start(); }
+    void hideDrawerKeepPause(){ drawerOpen=false; drawer.setVisibility(View.GONE);
+        drawerScrim.setVisibility(View.GONE); drawer.setTranslationX(0); }
     Button roundBtn(String s,int color){ Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE);
         b.setTextSize(17); b.setTypeface(Typeface.DEFAULT_BOLD); b.setAllCaps(false);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
@@ -156,20 +252,8 @@ public class EmulatorActivity extends Activity {
                 if(guest)sendGuest("B "+id+" 0"); else Native.setButton(id,false); }
             return true; }); return b; }
     void buzz(){ if(prefs.getBoolean("vibrate",true)&&vib!=null) vib.vibrate(18); }
-    View dpad(){ LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER);
-        LinearLayout r1=new LinearLayout(this); r1.setGravity(Gravity.CENTER); r1.addView(holdBtn("▲",Native.UP)); col.addView(r1);
-        LinearLayout r2=new LinearLayout(this); r2.addView(holdBtn("◀",Native.LEFT));
-        View mid=new View(this); mid.setLayoutParams(new LinearLayout.LayoutParams(dp(ctrl()),dp(ctrl()))); r2.addView(mid);
-        r2.addView(holdBtn("▶",Native.RIGHT)); col.addView(r2);
-        LinearLayout r3=new LinearLayout(this); r3.setGravity(Gravity.CENTER); r3.addView(holdBtn("▼",Native.DOWN)); col.addView(r3);
-        return col; }
-    View faceButtons(){ LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setGravity(Gravity.CENTER);
-        LinearLayout r1=new LinearLayout(this); r1.setGravity(Gravity.CENTER); r1.addView(holdBtn("△",Native.TRIANGULO)); col.addView(r1);
-        LinearLayout r2=new LinearLayout(this); r2.addView(holdBtn("□",Native.CUADRADO));
-        View mid=new View(this); mid.setLayoutParams(new LinearLayout.LayoutParams(dp(ctrl()),dp(ctrl()))); r2.addView(mid);
-        r2.addView(holdBtn("○",Native.CIRCULO)); col.addView(r2);
-        LinearLayout r3=new LinearLayout(this); r3.setGravity(Gravity.CENTER); r3.addView(holdBtn("✕",Native.CRUZ)); col.addView(r3);
-        return col; }
+    View dpad(){ return diamond("▲",Native.UP,"◀",Native.LEFT,"▶",Native.RIGHT,"▼",Native.DOWN); }
+    View faceButtons(){ return diamond("△",Native.TRIANGULO,"□",Native.CUADRADO,"○",Native.CIRCULO,"✕",Native.CRUZ); }
     View stick(final int index,String label){ final TextView t=new TextView(this); t.setText(label); t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
@@ -211,16 +295,18 @@ public class EmulatorActivity extends Activity {
         Native.setCoreOption("pcsx_rearmed_bios","auto");
         Native.setCoreOption("pcsx_rearmed_drc","enabled");
         Native.setCoreOption("pcsx_rearmed_psxclock","auto");
-        Native.setCoreOption("pcsx_rearmed_cd_readahead",perfLight?"32":"12");
+        Native.setCoreOption("pcsx_rearmed_cd_readahead","12");
         Native.setCoreOption("pcsx_rearmed_gpu_thread_rendering","auto");
-        Native.setCoreOption("pcsx_rearmed_spu_thread",perfLight?"enabled":"disabled");
-        Native.setCoreOption("pcsx_rearmed_spu_reverb",perfLight?"disabled":"enabled");
+        Native.setCoreOption("pcsx_rearmed_spu_thread","disabled"); // hilo SPU: glitches y musica ausente en algunos juegos
+        Native.setCoreOption("pcsx_rearmed_spu_reverb","enabled");
+        Native.setCoreOption("pcsx_rearmed_nocdaudio","enabled"); // CD-DA: musica de menu/pistas
+        Native.setCoreOption("pcsx_rearmed_noxadecoding","enabled"); // XA: musica/voces XA
         Native.setCoreOption("pcsx_rearmed_spu_interpolation",perfLight?"simple":"gaussian");
         Native.setCoreOption("pcsx_rearmed_scale_hires",perfLight?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",(!perfLight&&boolPref("enhance",false))?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_dithering",(!perfLight&&boolPref("dither",true))?"enabled":"disabled");
         boolean fs=perfLight||boolPref("frameskip",false);
-        Native.setCoreOption("pcsx_rearmed_frameskip_type",fs?"auto_threshold":"disabled");
+        Native.setCoreOption("pcsx_rearmed_frameskip_type",fs?"auto":"disabled"); // solo si el audio se queda sin datos, no por umbral
         Native.setCoreOption("pcsx_rearmed_frameskip_threshold","33");
         Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"ports 1 and 2":"disabled");
         int region=prefs.getInt("region",0);
@@ -251,7 +337,7 @@ public class EmulatorActivity extends Activity {
         int rate=Native.sampleRate(); if(rate<8000)rate=44100;
         int min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
         audio=new AudioTrack(AudioManager.STREAM_MUSIC,rate,AudioFormat.CHANNEL_OUT_STEREO,
-            AudioFormat.ENCODING_PCM_16BIT,Math.max(min,16384),AudioTrack.MODE_STREAM);
+            AudioFormat.ENCODING_PCM_16BIT,Math.max(min,8192),AudioTrack.MODE_STREAM);
         int fx=Native.fpsX100(); if(fx>1000&&fx<24000)frameTargetNs=100000000000L/fx;
         try{ audioCapFrames=Math.max(512,audio.getBufferSizeInFrames()); }catch(Exception ex){}
         audio.play(); running=true; emuStarted=true; startMs=System.currentTimeMillis(); fpsMs=startMs;
@@ -277,7 +363,9 @@ public class EmulatorActivity extends Activity {
                 if(st!=null){ synchronized(rewindBuf){ rewindBuf.addLast(st);
                     while(rewindBuf.size()>10)rewindBuf.removeFirst(); } } }
             int wh=Native.copyFrame(frameBuf); int w=wh&0xFFFF,h=(wh>>16)&0xFFFF;
-            if(w>0&&h>0){ bmpIdx^=1;
+            long seq=Native.frameSeq(); boolean newFrame=seq!=lastFrameSeq; lastFrameSeq=seq;
+            if(newFrame)frames+=speed;
+            if(w>0&&h>0&&newFrame){ bmpIdx^=1;
                 if(bitmaps[bmpIdx]==null||bitmaps[bmpIdx].getWidth()!=w||bitmaps[bmpIdx].getHeight()!=h)
                     bitmaps[bmpIdx]=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
                 bitmap=bitmaps[bmpIdx];
@@ -292,27 +380,52 @@ public class EmulatorActivity extends Activity {
                     if(((java.util.concurrent.ThreadPoolExecutor)frameSender).getQueue().isEmpty())
                         frameSender.execute(()->sendFrameToGuests(snap)); else snap.recycle(); } }
             int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null){ int aw=speed>1?audio.write(abuf,0,n,AudioTrack.WRITE_NON_BLOCKING):audio.write(abuf,0,n); if(aw>0)audioWrittenFrames+=aw/2; }
-            frames+=speed; long now=System.currentTimeMillis();
+            long now=System.currentTimeMillis();
             if(now-fpsMs>=1000){ final int fps=frames; frames=0; fpsMs=now;
                 runOnUiThread(()->hud.setText(fps+" FPS · "+game.getName())); }
-            long elapsedNs=System.nanoTime()-t0; long targetNs=frameTargetNs;
-            if(elapsedNs<targetNs) try{Thread.sleep((targetNs-elapsedNs)/1000000,(int)((targetNs-elapsedNs)%1000000));}catch(Exception e){}
+            // Pacing por deadline absoluto: el redondeo de sleep no se acumula
+            // (antes cada frame dormia de mas y el juego iba lento aunque el
+            // contador de vueltas dijera 59 FPS).
+            if(speed==1){ long nowNs=System.nanoTime();
+                if(nextDeadlineNs==0||nextDeadlineNs<nowNs-frameTargetNs*2)nextDeadlineNs=nowNs;
+                nextDeadlineNs+=frameTargetNs;
+                long waitNs=nextDeadlineNs-System.nanoTime();
+                if(waitNs>0)try{Thread.sleep(waitNs/1000000,(int)(waitNs%1000000));}catch(Exception e){}
+            } else nextDeadlineNs=0;
         } }
     void clearButtons(){ for(int i=0;i<16;i++)Native.setButton(i,false);
         Native.setAnalog(0,0,0,0); Native.setAnalog(0,1,0,0); }
     void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
 
-    void showMenu(){ if(guest){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi"+(spectator?" · espectador":""))
-            .setItems(new String[]{"▶ Seguir","💬 Chat de la sala","🚪 Salir de la sala"},
-                (d,w)->{ if(w==1)chatDialog(); else if(w==2)finish(); }).show(); return; }
-        menuOpen=true; clearButtons(); syncPause();
-        String[] items={"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
+    void showMenu(){
+        String[] items;
+        if(guest){ items=new String[]{"▶ Seguir","💬 Chat de la sala","🚪 Salir de la sala"}; }
+        else { menuOpen=true; clearButtons(); syncPause();
+        items=new String[]{"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
             "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
             "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.min(prefs.getInt("aspect",0),2)],
             "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
             server==null?"👥 Crear sala WiFi (2-4 + espectadores)":"👥 Sala activa: "+guests.size()+" en sala",
-            "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"};
-        new AlertDialog.Builder(this).setTitle(game.getName()).setItems(items,(d,w)->{
+            "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"}; }
+        drawerItems.removeAllViews();
+        TextView gt=new TextView(this); gt.setText(guest?"👥 Sala WiFi":game.getName());
+        gt.setTextColor(0xFFF5F0FF); gt.setTextSize(14); gt.setTypeface(Typeface.DEFAULT_BOLD);
+        gt.setPadding(dp(6),0,dp(6),dp(8)); drawerItems.addView(gt);
+        for(int i=0;i<items.length;i++){ final int w=i;
+            Button b=new Button(this); b.setText(items[i]); b.setAllCaps(false);
+            b.setTextColor(0xFFF5F0FF); b.setTextSize(15); b.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+            android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
+            g.setColor(0xFF2C2244); g.setCornerRadius(dp(14)); b.setBackground(g);
+            b.setPadding(dp(14),dp(10),dp(14),dp(10)); b.setMinHeight(dp(50));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(8);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v->{ hideDrawerKeepPause();
+                if(guest){ if(w==1)chatDialog(); else if(w==2)finish(); }
+                else onMenuItem(w); });
+            drawerItems.addView(b); }
+        openDrawerVisual(false);
+    }
+    void onMenuItem(int w){
             if(w==0) new AlertDialog.Builder(this).setTitle("↺ Reiniciar juego")
                 .setMessage("¿Reiniciar? Se pierde el progreso no guardado. Memory card y estados se conservan.")
                 .setPositiveButton("Reiniciar",(a,b)->{ nativeQueue.add(()->Native.reset()); menuOpen=false; syncPause(); toast("Juego reiniciado"); })
@@ -340,7 +453,7 @@ public class EmulatorActivity extends Activity {
             else if(w==14){ chatDialog(); }
             else if(w==15){ menuOpen=false; syncPause(); }
             else finish();
-        }).setOnCancelListener(d->{menuOpen=false; syncPause();}).show(); }
+    }
     File stateFile(int slot){ return new File(statesDir,game.getName()+".state"+slot); }
     void stateMenu(boolean save){ String[] items=new String[10];
         for(int i=0;i<10;i++){ File f=stateFile(i);
@@ -592,7 +705,7 @@ public class EmulatorActivity extends Activity {
     public boolean onKeyDown(int code,KeyEvent e){
         int id=mapKey(code); if(id>=0){ if(guest&&!spectator)sendGuest("B "+id+" 1");
             else if(!guest)Native.setButton(id,true); return true; }
-        if(code==KeyEvent.KEYCODE_BACK){ showMenu(); return true; } return super.onKeyDown(code,e); }
+        if(code==KeyEvent.KEYCODE_BACK){ if(drawerOpen)closeDrawer(); else showMenu(); return true; } return super.onKeyDown(code,e); }
     public boolean onKeyUp(int code,KeyEvent e){ int id=mapKey(code);
         if(id>=0){ if(guest&&!spectator)sendGuest("B "+id+" 0");
             else if(!guest)Native.setButton(id,false); return true; } return super.onKeyUp(code,e); }
@@ -617,7 +730,7 @@ public class EmulatorActivity extends Activity {
         float s=(a-0.15f)/0.85f; return (int)((v<0?-s:s)*32767); }
     // Pausa única: menú o segundo plano pausan juego Y audio; al cerrar el
     // menú tras volver de inicio el audio vuelve a sonar (antes quedaba mudo).
-    void syncPause(){ boolean p=menuOpen||lifecyclePaused; paused=p;
+    void syncPause(){ boolean p=menuOpen||lifecyclePaused; paused=p; if(!p)nextDeadlineNs=0;
         if(audio!=null)try{ if(p){audio.pause();audio.flush();} else if(running)audio.play(); }catch(Exception e){} }
     protected void onPause(){ super.onPause(); if(!guest){lifecyclePaused=true; clearButtons(); syncPause();} }
     protected void onResume(){ super.onResume(); lifecyclePaused=false; syncPause(); }

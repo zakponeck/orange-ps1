@@ -5,6 +5,12 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.9.0
+- **🐌 Lentitud con 59 FPS corregida:** el contador ahora cuenta frames nuevos presentados (no vueltas del bucle ni duplicados), no se repinta el mismo frame y el ritmo va por deadline absoluto sin acumular el redondeo de `sleep` (antes el juego podía ir lento aunque el HUD dijera 59). Frameskip ligero solo cuando el audio se queda sin datos, no por umbral.
+- **🎵 Música de menú (CD/XA):** audio CD-DA y decodificación XA activados explícitamente, SPU sin hilo (causaba glitches/música ausente en algunos juegos) y reverb encendido. Nota honesta: un `.bin` suelto sin su `.cue` puede perder pistas CD-DA; con BIN+CUE o CHD la música de pistas suena completa.
+- **🎮 Controles alineados:** L1/L2 y R1/R2 en la misma fila y altura con hueco, cruceta y △○✕□ en diamante compacto simétrico, sticks más pequeños sin encimarse con SELECT/START.
+- **☰ Menú lateral deslizable:** en partida es cajón desde la derecha (desliza ← desde el borde para abrir, desliza → o toca fuera para cerrar, ☰ y atrás también); en la biblioteca la barra lateral se abre deslizando → desde el borde izquierdo y se cierra tocando fuera o deslizando ←.
+
 ## v1.8.0
 - **⚡ Rendimiento ligero tipo ePSXe (activado por defecto, Ajustes):** 1x sin 2x ni filtros CRT, dithering apagado, frameskip automático real, GPU y SPU en hilo, reverb apagado e interpolación simple, CD read-ahead mayor y rebobinado cada 10 s para evitar tirones. Perfil por juego «Ligero tipo ePSXe» lo fuerza; Equilibrado/Calidad lo apagan en ese juego.
 - **Frameskip auto corregido de raíz:** el puente ahora implementa el callback de estado del buffer de audio de libretro con la ocupación real de AudioTrack; antes el núcleo nunca recibía ese dato y el frameskip automático no saltaba frames.

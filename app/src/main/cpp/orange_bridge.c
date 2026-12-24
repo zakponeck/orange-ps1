@@ -53,6 +53,7 @@ static struct {
 #define MAX_H 1024
 static uint16_t framebuf[MAX_W * MAX_H];
 static unsigned frame_w = 256, frame_h = 240, pixel_format = 2;
+static volatile long frame_seq = 0; // sube solo con frame nuevo (no dupe)
 static volatile int buttons[4][16]; // puerto 0 = P1, puerto 1 = P2 (multijugador WiFi)
 static volatile int analog_state[4][2][2]; // [puerto][stick][eje] -32768..32767 (volante)
 static volatile int mouse_delta[4][2]; static volatile int mouse_btn[4][2];
@@ -107,7 +108,8 @@ static uint16_t to565(uint32_t px) {
     return (uint16_t)((r << 11) | ((g << 1) << 5) | b);
 }
 static void video_cb(const void* data, unsigned w, unsigned h, size_t pitch) {
-    if (!data || !w || !h) return;
+    if (!data || !w || !h) return; // dupe: no es frame nuevo
+    frame_seq++;
     if (w > MAX_W) w = MAX_W;
     if (h > MAX_H) h = MAX_H;
     frame_w = w; frame_h = h;
@@ -224,6 +226,7 @@ JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_copyFrame(JNIEnv* env
     if (dst && cap >= 0 && (size_t)cap >= need) memcpy(dst, framebuf, need);
     return (jint)(frame_w | (frame_h << 16));
 }
+JNIEXPORT jlong JNICALL Java_com_zakponeck_orangeps1_Native_frameSeq(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jlong)frame_seq; }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_sampleRate(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jint)sample_rate; }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_fpsX100(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jint)(core_fps * 100.0); }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_drainAudio(JNIEnv* env, jclass cls, jshortArray out) {

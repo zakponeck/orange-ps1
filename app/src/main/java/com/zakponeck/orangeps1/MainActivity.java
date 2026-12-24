@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     File gamesDir, systemDir, saveDir, statesDir, coversDir, cheatsDir, baseDir;
     File pendingCover;
     LinearLayout sidebar, content; ScrollView sidebarScroll;
-    boolean sidebarOpen=false;
+    boolean sidebarOpen=false; View sidebarCloseStrip; int sidebarW=0;
     String filter=""; String tagFilter="";
     int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos 4 stats 5 logros 6 respaldo 7 colecciones
     int awaitingMap=-1; // id PS esperando tecla física del mando
@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
             sidebar.addView(b); }
         ScrollView sideScroll=new ScrollView(this); sideScroll.addView(sidebar);
         sideScroll.setVisibility(View.GONE); sidebarScroll=sideScroll;
-        int sw=getResources().getDisplayMetrics().widthPixels; root.addView(sideScroll,new LinearLayout.LayoutParams(Math.min(dp(272),(int)(sw*0.78f)),-1));
+        int sw=getResources().getDisplayMetrics().widthPixels; sidebarW=Math.min(dp(272),(int)(sw*0.78f)); root.addView(sideScroll,new LinearLayout.LayoutParams(sidebarW,-1));
 
         LinearLayout main=new LinearLayout(this); main.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header=new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL);
@@ -89,10 +89,51 @@ public class MainActivity extends Activity {
         content=new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(18,18,18,40);
         scroll.addView(content); main.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         root.addView(main,new LinearLayout.LayoutParams(0,-1,1));
-        setContentView(root); refresh();
+        FrameLayout wrap=new FrameLayout(this); wrap.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        // Franja borde izquierdo: deslizar -> abre la barra lateral
+        View edge=new View(this);
+        wrap.addView(edge,new FrameLayout.LayoutParams(dp(22),-1,Gravity.LEFT));
+        final float[] ex={0}; final boolean[] edrag={false};
+        edge.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
+            if(sidebarOpen)return false;
+            if(act==MotionEvent.ACTION_DOWN){ ex[0]=e.getRawX(); edrag[0]=false; return true; }
+            if(act==MotionEvent.ACTION_MOVE){ float dx=e.getRawX()-ex[0];
+                if(dx>dp(18)&&!edrag[0]){ edrag[0]=true; sidebarOpen=true;
+                    sidebarScroll.setVisibility(View.VISIBLE); sidebarScroll.setTranslationX(-sidebarW); }
+                if(edrag[0])sidebarScroll.setTranslationX(Math.min(0,-sidebarW+dx));
+                return true; }
+            if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL){
+                if(edrag[0]){ if(sidebarScroll.getTranslationX()>-sidebarW*0.66f)toggleSidebar(true);
+                        else toggleSidebar(false); edrag[0]=false; }
+                return true; }
+            return true; });
+        // Zona sobre el contenido con la barra abierta: tocar o deslizar <- cierra
+        sidebarCloseStrip=new View(this); sidebarCloseStrip.setVisibility(View.GONE);
+        FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-1); cp.leftMargin=sidebarW;
+        wrap.addView(sidebarCloseStrip,cp);
+        final float[] cx={0}; final boolean[] cdrag={false};
+        sidebarCloseStrip.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
+            if(act==MotionEvent.ACTION_DOWN){ cx[0]=e.getRawX(); cdrag[0]=false; return true; }
+            if(act==MotionEvent.ACTION_MOVE){ float dx=e.getRawX()-cx[0];
+                if(dx<-dp(12))cdrag[0]=true;
+                if(cdrag[0])sidebarScroll.setTranslationX(Math.max(-sidebarW,dx));
+                return true; }
+            if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL){
+                if(cdrag[0]&&sidebarScroll.getTranslationX()>-sidebarW/3f)toggleSidebar(true);
+                else toggleSidebar(false);
+                cdrag[0]=false; return true; }
+            return true; });
+        setContentView(wrap); refresh();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
-    void toggleSidebar(boolean open){ sidebarOpen=open; if(sidebarScroll!=null)sidebarScroll.setVisibility(open?View.VISIBLE:View.GONE); }
+    void toggleSidebar(boolean open){ sidebarOpen=open; if(sidebarScroll==null)return;
+        if(sidebarCloseStrip!=null)sidebarCloseStrip.setVisibility(open?View.VISIBLE:View.GONE);
+        if(open){ sidebarScroll.setVisibility(View.VISIBLE);
+            if(sidebarScroll.getTranslationX()==0)sidebarScroll.setTranslationX(-sidebarW);
+            sidebarScroll.animate().translationX(0).setDuration(200).start(); }
+        else sidebarScroll.animate().translationX(-sidebarW).setDuration(200)
+            .withEndAction(()->{ if(!sidebarOpen){ sidebarScroll.setVisibility(View.GONE);
+                sidebarScroll.setTranslationX(0); } }).start(); }
     String biosStatus(){ File[] f=systemDir.listFiles((d,n)->n.toLowerCase().endsWith(".bin"));
         return (f!=null&&f.length>0)?"BIOS propia lista ✓":"Sin BIOS: importa la tuya (o HLE limitado)"; }
 
