@@ -23,6 +23,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 - Multijugador WiFi 2-4: el anfitrión crea sala en el menú de partida, invitados se unen por IP en la misma WiFi y mandan sus controles
 - Temas: Naranja, Morado, Azul, Verde, Rosa
 - Android 7+ (API 24), universal arm64/ARM/x86_64/x86
+- **v1.5.0:** colecciones por etiquetas (buscar por juego/archivo/etiqueta), orden de biblioteca (nombre/más jugado/reciente/tamaño) y portadas online en lote solo para las que faltan, a pedido
+- **v1.5.0:** trucos GameShark con búsqueda y favoritos ⭐; perfiles por juego Equilibrado C75 / Rendimiento C75 / Calidad (2x+CRT) además de ajustes finos por juego
+- **v1.5.0:** captura y compartir, respaldo automático local (diario/3 días/semanal, últimos 3, se hace al abrir la app si venció), subir/bajar solo memory cards por WebDAV
+- **v1.5.0:** sala WiFi con nombre, contraseña opcional, espectadores y chat de sala; mapeo de mando físico botón por botón; accesibilidad (botones grandes, controles más opacos); actualización con descarga directa del APK y notas
 
 ## Límites honestos
 - **Sin juegos ni BIOS incluidos.** Importa solo archivos que tengas derecho a usar.
@@ -30,6 +34,9 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 - La mejora 2x puede bajar FPS en celulares modestos; por defecto va apagada.
 - Multijugador es local por WiFi (pantalla JPEG del anfitrión), no servidor en internet; el invitado necesita la misma WiFi.
 - MP4 sin audio; si el celular no soporta el codificador, avisa y no graba.
+- Sin PGXP ni mejora geométrica tipo DuckStation: el núcleo PCSX ReARMed no lo ofrece; la mejora es 2x NEON.
+- El respaldo automático local se ejecuta al abrir la app si ya venció el plazo, no con la app cerrada.
+- Sala WiFi nueva (nombre/clave/espectador/chat) requiere v1.5.0 en ambos teléfonos.
 
 ## Núcleo y licencia
 Núcleo de emulación: **PCSX ReARMed** (proyecto libretro), licencia GPL-2.0.

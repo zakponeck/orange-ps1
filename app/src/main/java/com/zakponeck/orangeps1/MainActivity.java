@@ -25,8 +25,9 @@ public class MainActivity extends Activity {
     File pendingCover;
     LinearLayout sidebar, content; ScrollView sidebarScroll;
     boolean sidebarOpen=false;
-    String filter="";
-    int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos
+    String filter=""; String tagFilter="";
+    int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos 4 stats 5 logros 6 respaldo 7 colecciones
+    int awaitingMap=-1; // id PS esperando tecla física del mando
     SharedPreferences prefs;
 
     protected void onCreate(Bundle b){ super.onCreate(b);
@@ -38,14 +39,16 @@ public class MainActivity extends Activity {
         saveDir=new File(base,"saves"); statesDir=new File(base,"states");
         coversDir=new File(base,"covers"); cheatsDir=new File(base,"cheats");
         for(File f:new File[]{gamesDir,systemDir,saveDir,statesDir,coversDir,cheatsDir}) f.mkdirs();
-        build(); checkUpdate(false);
+        build(); checkUpdate(false); maybeAutoBackup();
     }
     protected void onResume(){ super.onResume(); if(content!=null) refresh(); }
 
     GradientDrawable grad(int c1,int c2,int r){ GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c1,c2}); g.setCornerRadius(r); return g; }
     TextView tv(String s,int size,int color,boolean bold){ TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
     Button btn(String s,boolean primary){ Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(primary?0xFF1A0E00:TXT);
-        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(dp(14),dp(8),dp(14),dp(8)); b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(dp(48)); b.setTextSize(15); return b; }
+        b.setBackground(grad(primary?ORANGE:PANEL,primary?GOLD:0xFF2C2244,28)); b.setPadding(dp(14),dp(8),dp(14),dp(8)); b.setMinWidth(0); b.setMinimumWidth(0);
+        boolean big=prefs!=null&&prefs.getBoolean("big_ui",false);
+        b.setMinHeight(dp(big?60:48)); b.setTextSize(big?17:15); b.setContentDescription(s); return b; }
 
     void build(){
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.HORIZONTAL); root.setBackgroundColor(BG); root.setFitsSystemWindows(true);
@@ -53,16 +56,17 @@ public class MainActivity extends Activity {
         sidebar.setBackground(grad(0xFF241536,0xFF171024,0)); sidebar.setPadding(18,28,18,18);
         TextView logo=tv("🍊 Orange\nPS1",24,ORANGE,true); sidebar.addView(logo);
         sidebar.addView(tv("PCSX ReARMed",12,MUT,false));
-        String[] items={"🎮 Biblioteca","⭐ Favoritos","➕ Importar juego","💾 Importar BIOS","📊 Estadísticas","🏆 Logros","🗄 Respaldo y WebDAV","👥 Unirse a sala WiFi","⚙️ Ajustes","🔄 Buscar actualización","ℹ️ Créditos"};
+        String[] items={"🎮 Biblioteca","⭐ Favoritos","🏷 Colecciones","➕ Importar juego","💾 Importar BIOS","📊 Estadísticas","🏆 Logros","🗄 Respaldo y WebDAV","👥 Unirse a sala WiFi","⚙️ Ajustes","🔄 Buscar actualización","ℹ️ Créditos"};
         for(int i=0;i<items.length;i++){ final int k=i; Button b=btn(items[i],false);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.topMargin=14; b.setLayoutParams(lp);
             b.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
             b.setOnClickListener(v->{ toggleSidebar(false);
-                if(k==0){tab=0;refresh();} else if(k==1){tab=1;refresh();}
-                else if(k==2) pickGames(); else if(k==3) pickBios();
-                else if(k==4){tab=4;refresh();} else if(k==5){tab=5;refresh();}
-                else if(k==6){tab=6;refresh();} else if(k==7) joinRoom();
-                else if(k==8){tab=2;refresh();} else if(k==9) checkUpdate(true);
+                if(k==0){tab=0;tagFilter="";refresh();} else if(k==1){tab=1;refresh();}
+                else if(k==2){tab=7;refresh();}
+                else if(k==3) pickGames(); else if(k==4) pickBios();
+                else if(k==5){tab=4;refresh();} else if(k==6){tab=5;refresh();}
+                else if(k==7){tab=6;refresh();} else if(k==8) joinRoom();
+                else if(k==9){tab=2;refresh();} else if(k==10) checkUpdate(true);
                 else {tab=3;refresh();} });
             sidebar.addView(b); }
         ScrollView sideScroll=new ScrollView(this); sideScroll.addView(sidebar);
@@ -102,12 +106,26 @@ public class MainActivity extends Activity {
     void refresh(){ if(content==null)return; content.removeAllViews();
         if(tab==2){ settings(); return; } if(tab==3){ credits(); return; }
         if(tab==4){ stats(); return; } if(tab==5){ achievements(); return; } if(tab==6){ backup(); return; }
+        if(tab==7){ collections(); return; }
         String last=prefs.getString("lastGame","");
         if(tab==0 && !last.isEmpty() && new File(last).exists()){
             Button cont=btn("▶ Continuar: "+pretty(new File(last)),true);
             cont.setOnClickListener(v->play(new File(last)));
             content.addView(cont,new LinearLayout.LayoutParams(-1,dp(58))); spacer(14); }
-        EditText search=new EditText(this); search.setHint("Buscar juego…"); search.setText(filter);
+        if(!tagFilter.isEmpty()){ Button tf=btn("🏷 Colección: "+tagFilter+"  ✕ quitar filtro",true);
+            tf.setOnClickListener(v->{tagFilter="";refresh();});
+            content.addView(tf,new LinearLayout.LayoutParams(-1,dp(52))); spacer(12); }
+        String[] sorts={"Nombre","Más jugado","Reciente","Tamaño"};
+        LinearLayout rowBtns=new LinearLayout(this); rowBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button sortB=btn("⇅ "+sorts[Math.min(prefs.getInt("sort",0),3)],false);
+        sortB.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Ordenar biblioteca")
+            .setItems(sorts,(d,w)->{prefs.edit().putInt("sort",w).apply();refresh();}).show());
+        rowBtns.addView(sortB,new LinearLayout.LayoutParams(0,dp(52),1));
+        Button lote=btn("🖼 Portadas en lote",false); lote.setOnClickListener(v->batchCovers());
+        LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(0,dp(52),1); llp.leftMargin=dp(10);
+        rowBtns.addView(lote,llp); content.addView(rowBtns); spacer(12);
+        EditText search=new EditText(this); search.setHint("Buscar juego, archivo o etiqueta…"); search.setText(filter);
+        search.setContentDescription("Buscar juego");
         search.setTextColor(TXT); search.setHintTextColor(MUT); search.setBackground(grad(PANEL,0xFF2C2244,24)); search.setPadding(28,18,28,18);
         search.addTextChangedListener(new TextWatcher(){ public void afterTextChanged(Editable e){ filter=e.toString(); refreshListOnly(); }
             public void beforeTextChanged(CharSequence s,int a,int b,int c){} public void onTextChanged(CharSequence s,int a,int b,int c){} });
@@ -123,11 +141,20 @@ public class MainActivity extends Activity {
         if(b!=null){ if(coverCache.size()>60)coverCache.clear(); coverCache.put(k,b); }
         return b; }
     void spacer(int h){ View v=new View(this); content.addView(v,new LinearLayout.LayoutParams(-1,dp(h))); }
+    List<String> tagsOf(File f){ String s=prefs.getString("tags_"+f.getName(),"");
+        List<String> out=new ArrayList<>(); for(String t:s.split(",")){ t=t.trim(); if(!t.isEmpty())out.add(t); } return out; }
     void refreshListOnly(){ if(listBox==null)return; listBox.removeAllViews();
         List<File> gs=games(); int shown=0;
+        int sort=prefs.getInt("sort",0);
+        if(sort==1)Collections.sort(gs,(a,b)->Long.compare(prefs.getLong("play_"+b.getName(),0),prefs.getLong("play_"+a.getName(),0)));
+        else if(sort==2)Collections.sort(gs,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        else if(sort==3)Collections.sort(gs,(a,b)->Long.compare(b.length(),a.length()));
         Set<String> favs=prefs.getStringSet("favs",new HashSet<>());
         for(File f:gs){ if(tab==1&&!favs.contains(f.getName())) continue;
-            if(!filter.isEmpty()&&!pretty(f).toLowerCase().contains(filter.toLowerCase())) continue;
+            if(!tagFilter.isEmpty()&&!tagsOf(f).contains(tagFilter)) continue;
+            if(!filter.isEmpty()){ String q=filter.toLowerCase();
+                String hay=(pretty(f)+" "+f.getName()+" "+String.join(" ",tagsOf(f))).toLowerCase();
+                if(!hay.contains(q)) continue; }
             shown++; listBox.addView(card(f,favs)); View sp=new View(this); listBox.addView(sp,new LinearLayout.LayoutParams(-1,dp(12))); }
         if(shown==0){ TextView t=tv(tab==1?"Sin favoritos todavía. Marca ⭐ en un juego.":
             "Biblioteca vacía.\n\nToca ➕ Juego e importa tus ISO, BIN/CUE, CHD o PBP propios.\nPara multidisco importa el .m3u junto a los discos.\n\nOrange PS1 no incluye juegos ni BIOS.",16,MUT,false);
@@ -152,6 +179,7 @@ public class MainActivity extends Activity {
         st.setEllipsize(android.text.TextUtils.TruncateAt.END); info.addView(st);
         long played=prefs.getLong("play_"+f.getName(),0);
         if(played>0) info.addView(tv("Jugado: "+(played/60000)+" min",12,GOLD,false));
+        List<String> tg=tagsOf(f); if(!tg.isEmpty()) info.addView(tv("🏷 "+String.join(" · ",tg),12,GOLD,false));
         c.addView(info,new LinearLayout.LayoutParams(0,-2,1));
         Button fav=btn(favs.contains(f.getName())?"⭐":"☆",false);
         fav.setOnClickListener(v->{ Set<String> s=new HashSet<>(prefs.getStringSet("favs",new HashSet<>()));
@@ -163,14 +191,15 @@ public class MainActivity extends Activity {
         return c;
     }
     void gameMenu(File f){ new AlertDialog.Builder(this).setTitle(pretty(f))
-        .setItems(new String[]{"▶ Jugar","🖼 Portada online (a pedido)","🖼 Portada desde archivo","🎩 Trucos GameShark","🎛 Ajustes de este juego","🗑 Borrar juego (conserva estados)","ℹ️ Ruta"},(d,w)->{
+        .setItems(new String[]{"▶ Jugar","🏷 Etiquetas / colección","🖼 Portada online (a pedido)","🖼 Portada desde archivo","🎩 Trucos GameShark","🎛 Ajustes y perfil C75 de este juego","🗑 Borrar juego (conserva estados)","ℹ️ Ruta"},(d,w)->{
             if(w==0)play(f);
-            else if(w==1)onlineCover(f);
-            else if(w==2){ pendingCover=f; Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            else if(w==1)tagsMenu(f);
+            else if(w==2)onlineCover(f);
+            else if(w==3){ pendingCover=f; Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("image/*"); startActivityForResult(i,12); }
-            else if(w==3)cheatsMenu(f);
-            else if(w==4)perGameMenu(f);
-            else if(w==5) new AlertDialog.Builder(this).setTitle("¿Borrar "+pretty(f)+"?")
+            else if(w==4)cheatsMenu(f);
+            else if(w==5)perGameMenu(f);
+            else if(w==6) new AlertDialog.Builder(this).setTitle("¿Borrar "+pretty(f)+"?")
                 .setMessage("Se borra el archivo importado. Estados y memory card se conservan.")
                 .setPositiveButton("Borrar",(a,b)->{ f.delete(); refresh(); }).setNegativeButton("Cancelar",null).show();
             else Toast.makeText(this,f.getAbsolutePath(),Toast.LENGTH_LONG).show(); }).show(); }
@@ -189,6 +218,11 @@ public class MainActivity extends Activity {
         choice("Tamaño de controles", "ctrlsize", new String[]{"Normal","Grande","Pequeño"});
         choice("Filtro de pantalla", "filter", new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"});
         toggle("Rebobinar (guardar puntos cada 3 s)", "rewind", true, "En el menú de partida: ⏪ Rebobinar.");
+        content.addView(tv("♿ Accesibilidad y mando",18,TXT,true)); spacer(8);
+        toggle("Botones grandes en biblioteca", "big_ui", false, "Texto y botones más grandes. Reabre Ajustes para verlo en todo.");
+        toggle("Controles de partida más opacos", "ctrl_opaque", false, "Botones táctiles casi sólidos, se ven mejor sobre el juego.");
+        Button mapB=btn("🎮 Mapeo de mando físico",false); mapB.setOnClickListener(v->gamepadMap());
+        content.addView(mapB,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
         Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.min(prefs.getInt("theme",0),4)],false);
         theme.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tema").setItems(THEME_NAMES,(d,w)->{
             prefs.edit().putInt("theme",w).apply(); recreate(); }).show());
@@ -212,7 +246,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.4.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.5.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -259,31 +293,74 @@ public class MainActivity extends Activity {
         Bitmap scaled=Bitmap.createScaledBitmap(bmp,w,h,true);
         try(FileOutputStream o=new FileOutputStream(new File(coversDir,game.getName()+".png"))){
             scaled.compress(Bitmap.CompressFormat.PNG,100,o); } }
+    boolean fetchCover(File f){ String[] names={pretty(f),f.getName().replaceAll("\\.[^.]+$","")};
+        for(String name:names){ try{
+            String enc=java.net.URLEncoder.encode(name,"UTF-8").replace("+","%20");
+            java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(
+                "https://thumbnails.libretro.com/Sony%20-%20PlayStation/Named_Boxarts/"+enc+".png").openConnection();
+            c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","OrangePS1");
+            if(c.getResponseCode()==200){ Bitmap bmp=BitmapFactory.decodeStream(c.getInputStream());
+                if(bmp!=null){ saveCover(f,bmp); return true; } }
+        }catch(Exception e){} } return false; }
     void onlineCover(File f){ Toast.makeText(this,"Buscando portada online…",Toast.LENGTH_SHORT).show();
-        new Thread(()->{ String[] names={pretty(f),f.getName().replaceAll("\\.[^.]+$","")};
-            for(String name:names){ try{
-                String enc=java.net.URLEncoder.encode(name,"UTF-8").replace("+","%20");
-                java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(
-                    "https://thumbnails.libretro.com/Sony%20-%20PlayStation/Named_Boxarts/"+enc+".png").openConnection();
-                c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","OrangePS1");
-                if(c.getResponseCode()==200){ Bitmap bmp=BitmapFactory.decodeStream(c.getInputStream());
-                    if(bmp!=null){ saveCover(f,bmp);
-                        runOnUiThread(()->{ Toast.makeText(this,"Portada encontrada ✓",Toast.LENGTH_LONG).show(); refresh(); }); return; } }
-            }catch(Exception e){} }
-            runOnUiThread(()->Toast.makeText(this,"Sin portada online para ese nombre. Usa portada desde archivo.",Toast.LENGTH_LONG).show());
+        new Thread(()->{ boolean ok=fetchCover(f);
+            runOnUiThread(()->{ Toast.makeText(this,ok?"Portada encontrada ✓":
+                "Sin portada online para ese nombre. Usa portada desde archivo.",Toast.LENGTH_LONG).show(); if(ok)refresh(); });
         }).start(); }
-    void cheatsMenu(File f){ List<Cheats.Cheat> list=Cheats.load(cheatsDir,f.getName());
-        String[] items=new String[list.size()+1];
-        for(int i=0;i<list.size();i++) items[i]=(list.get(i).on?"✅ ":"⬜ ")+list.get(i).name;
-        items[list.size()]="➕ Agregar truco GameShark";
+    void batchCovers(){ List<File> missing=new ArrayList<>();
+        for(File f:games()) if(!new File(coversDir,f.getName()+".png").exists()) missing.add(f);
+        if(missing.isEmpty()){ Toast.makeText(this,"Todos tus juegos ya tienen portada ✓",Toast.LENGTH_LONG).show(); return; }
+        new AlertDialog.Builder(this).setTitle("🖼 Portadas en lote")
+            .setMessage("Buscar online solo las "+missing.size()+" portada(s) que faltan, una por una. Puede tardar según tu conexión.")
+            .setPositiveButton("Buscar",(d,w)->{ Toast.makeText(this,"Buscando "+missing.size()+" portada(s)…",Toast.LENGTH_LONG).show();
+                new Thread(()->{ int ok=0; for(File f:missing) if(fetchCover(f))ok++;
+                    final int done=ok; runOnUiThread(()->{ Toast.makeText(this,
+                        "Portadas: "+done+" encontrada(s), "+(missing.size()-done)+" sin resultado",Toast.LENGTH_LONG).show(); refresh(); }); }).start(); })
+            .setNegativeButton("Cancelar",null).show(); }
+    void tagsMenu(File f){ EditText e=new EditText(this);
+        e.setHint("Ej. RPG, carreras, favoritos de infancia");
+        e.setText(String.join(", ",tagsOf(f)));
+        new AlertDialog.Builder(this).setTitle("🏷 Etiquetas · "+pretty(f)).setView(e)
+            .setMessage("Separadas por comas. Cada etiqueta es una colección en ☰ → Colecciones y se puede buscar.")
+            .setPositiveButton("Guardar",(d,w)->{ List<String> out=new ArrayList<>();
+                for(String t:e.getText().toString().split(",")){ t=t.trim(); if(!t.isEmpty()&&!out.contains(t))out.add(t); }
+                prefs.edit().putString("tags_"+f.getName(),String.join(",",out)).apply(); refresh(); })
+            .setNegativeButton("Cancelar",null).show(); }
+    void collections(){ content.addView(tv("🏷 Colecciones",24,TXT,true)); spacer(8);
+        content.addView(tv("Salen de las etiquetas de cada juego (mantén presionado un juego → Etiquetas). Toca una para ver solo esos juegos.",14,MUT,false)); spacer(12);
+        TreeMap<String,Integer> counts=new TreeMap<>();
+        for(File f:games()) for(String t:tagsOf(f)) counts.put(t,counts.getOrDefault(t,0)+1);
+        if(counts.isEmpty()){ content.addView(tv("Sin colecciones todavía. Ponle etiquetas a un juego y aparecerán aquí.",16,MUT,false)); return; }
+        for(Map.Entry<String,Integer> e:counts.entrySet()){ final String tag=e.getKey();
+            Button b=btn("🏷 "+tag+"  ·  "+e.getValue()+" juego(s)",false);
+            b.setOnClickListener(v->{ tagFilter=tag; tab=0; refresh(); });
+            content.addView(b,new LinearLayout.LayoutParams(-1,dp(56))); spacer(10); } }
+    void cheatsMenu(File f){ cheatsMenu(f,"",false); }
+    void cheatsMenu(File f,String query,boolean onlyFav){ List<Cheats.Cheat> all=Cheats.load(cheatsDir,f.getName());
+        List<Cheats.Cheat> list=new ArrayList<>();
+        for(Cheats.Cheat c:all){ if(onlyFav&&!c.fav)continue;
+            if(!query.isEmpty()&&!(c.name+" "+c.code).toLowerCase().contains(query.toLowerCase()))continue; list.add(c); }
+        String[] items=new String[list.size()+3];
+        for(int i=0;i<list.size();i++) items[i]=(list.get(i).on?"✅ ":"⬜ ")+(list.get(i).fav?"⭐ ":"")+list.get(i).name;
+        items[list.size()]="🔎 Buscar truco"+(query.isEmpty()?"":" (filtro: "+query+")");
+        items[list.size()+1]=onlyFav?"⭐ Viendo solo favoritos (toca para ver todos)":"⭐ Ver solo favoritos";
+        items[list.size()+2]="➕ Agregar truco GameShark";
         new AlertDialog.Builder(this).setTitle("🎩 Trucos · "+pretty(f)).setItems(items,(d,w)->{
-            if(w==list.size()) addCheat(f);
-            else new AlertDialog.Builder(this).setTitle(list.get(w).name)
-                .setMessage(list.get(w).code)
-                .setPositiveButton(list.get(w).on?"Desactivar":"Activar",(a,b)->{
-                    list.get(w).on=!list.get(w).on; Cheats.save(cheatsDir,f.getName(),list); cheatsMenu(f); })
-                .setNegativeButton("Borrar",(a,b)->{ list.remove(w); Cheats.save(cheatsDir,f.getName(),list); cheatsMenu(f); })
-                .setNeutralButton("Cerrar",null).show();
+            if(w==list.size()){ EditText e=new EditText(this); e.setHint("Nombre o código"); e.setText(query);
+                new AlertDialog.Builder(this).setTitle("🔎 Buscar truco").setView(e)
+                    .setPositiveButton("Buscar",(a,b)->cheatsMenu(f,e.getText().toString().trim(),onlyFav))
+                    .setNeutralButton("Quitar filtro",(a,b)->cheatsMenu(f,"",onlyFav))
+                    .setNegativeButton("Cancelar",(a,b)->cheatsMenu(f,query,onlyFav)).show(); }
+            else if(w==list.size()+1) cheatsMenu(f,query,!onlyFav);
+            else if(w==list.size()+2) addCheat(f);
+            else { Cheats.Cheat c=list.get(w);
+                new AlertDialog.Builder(this).setTitle((c.fav?"⭐ ":"")+c.name)
+                .setMessage(c.code)
+                .setPositiveButton(c.on?"Desactivar":"Activar",(a,b)->{
+                    c.on=!c.on; Cheats.save(cheatsDir,f.getName(),all); cheatsMenu(f,query,onlyFav); })
+                .setNegativeButton("Borrar",(a,b)->{ all.remove(c); Cheats.save(cheatsDir,f.getName(),all); cheatsMenu(f,query,onlyFav); })
+                .setNeutralButton(c.fav?"Quitar ⭐":"Marcar ⭐",(a,b)->{
+                    c.fav=!c.fav; Cheats.save(cheatsDir,f.getName(),all); cheatsMenu(f,query,onlyFav); }).show(); }
         }).show(); }
     void addCheat(File f){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
         EditText name=new EditText(this); name.setHint("Nombre, ej. Vida infinita"); box.addView(name);
@@ -295,16 +372,30 @@ public class MainActivity extends Activity {
                 list.add(new Cheats.Cheat(n,c,true)); Cheats.save(cheatsDir,f.getName(),list);
                 Toast.makeText(this,"Truco guardado y activado",Toast.LENGTH_SHORT).show(); cheatsMenu(f); })
             .setNegativeButton("Cancelar",null).show(); }
+    void applyProfile(File f,int profile){ String g=f.getName();
+        SharedPreferences.Editor e=prefs.edit(); e.putInt("profile_"+g,profile);
+        if(profile==0){ e.putInt("pg_enhance_"+g,-1).putInt("pg_frameskip_"+g,-1).putInt("pg_filter_"+g,-1); }
+        else if(profile==1){ e.putInt("pg_enhance_"+g,0).putInt("pg_frameskip_"+g,0).putInt("pg_filter_"+g,0); }
+        else if(profile==2){ e.putInt("pg_enhance_"+g,0).putInt("pg_frameskip_"+g,1).putInt("pg_filter_"+g,0); }
+        else { e.putInt("pg_enhance_"+g,1).putInt("pg_frameskip_"+g,0).putInt("pg_filter_"+g,1); }
+        e.apply(); }
     void perGameMenu(File f){ String g=f.getName();
-        String[] labels={"Mejora 2x","Saltar frames","Sticks visibles","Tamaño controles","Mando"};
-        String[] keys={"enhance","frameskip","sticks","ctrlsize","pad"};
-        String[] items=new String[labels.length];
+        String[] labels={"Mejora 2x","Saltar frames","Sticks visibles","Tamaño controles","Mando","Filtro pantalla"};
+        String[] keys={"enhance","frameskip","sticks","ctrlsize","pad","filter"};
+        String[] profiles={"Global (sin perfil)","Equilibrado C75","Rendimiento C75","Calidad (2x + CRT)"};
+        String[] items=new String[labels.length+1];
+        items[0]="⚡ Perfil: "+profiles[Math.min(prefs.getInt("profile_"+g,0),3)];
         for(int i=0;i<labels.length;i++){ int v=prefs.getInt("pg_"+keys[i]+"_"+g,-1);
-            String[] ctrl={"Normal","Grande","Pequeño"}, pad={"DualShock","Estándar","Analógico"};
-            items[i]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):(i==3?ctrl[Math.min(v,2)]:pad[Math.min(v,2)]))); }
+            String[] ctrl={"Normal","Grande","Pequeño"}, pad={"DualShock","Estándar","Analógico"},
+                     filt={"Ninguno","CRT suave","CRT fuerte","Scanlines"};
+            items[i+1]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):(i==3?ctrl[Math.min(v,2)]:(i==4?pad[Math.min(v,2)]:filt[Math.min(v,3)])))); }
         new AlertDialog.Builder(this).setTitle("🎛 Ajustes · "+pretty(f)).setItems(items,(d,w)->{
-            int v=prefs.getInt("pg_"+keys[w]+"_"+g,-1); int max=w<3?1:2;
-            v++; if(v>max)v=-1; prefs.edit().putInt("pg_"+keys[w]+"_"+g,v).apply(); perGameMenu(f); })
+            if(w==0){ new AlertDialog.Builder(this).setTitle("⚡ Perfil para este juego")
+                .setItems(new String[]{"Global (sin perfil)","Equilibrado C75: sin 2x, sin saltar frames",
+                    "Rendimiento C75: sin 2x, saltar frames auto","Calidad: 2x + CRT suave (puede bajar FPS)"},
+                    (a,b)->{ applyProfile(f,b); perGameMenu(f); }).show(); return; }
+            int k=w-1; int v=prefs.getInt("pg_"+keys[k]+"_"+g,-1); int max=k<3?1:(k==5?3:2);
+            v++; if(v>max)v=-1; prefs.edit().putInt("pg_"+keys[k]+"_"+g,v).apply(); perGameMenu(f); })
             .setPositiveButton("Listo",null).show(); }
     long totalPlayed(){ long t=0; for(File f:games()) t+=prefs.getLong("play_"+f.getName(),0); return t; }
     void stats(){ content.addView(tv("📊 Estadísticas",24,TXT,true)); spacer(10);
@@ -319,6 +410,8 @@ public class MainActivity extends Activity {
             +"\nMás jugado: "+(best==null?"—":pretty(best)+" ("+(bestMs/60000)+" min)")
             +"\nEstados guardados: "+states+"\nPortadas: "+covers+"\nTrucos GameShark: "+cheats
             +"\nCapturas/GIF/MP4: "+prefs.getInt("captures",0)
+            +"\nColecciones: "+collectionCount()
+            +"\nRespaldo automático: "+(prefs.getBoolean("auto_backup",false)?"activado":"apagado")
             +"\n"+biosStatus();
         content.addView(tv(s,17,TXT,false)); }
     void achievements(){ content.addView(tv("🏆 Logros locales",24,TXT,true)); spacer(10);
@@ -335,6 +428,8 @@ public class MainActivity extends Activity {
         for(Object[] a:list){ boolean ok=(Boolean)a[1];
             content.addView(tv((ok?"🏆 ":"🔒 ")+a[0],17,ok?GOLD:MUT,ok)); spacer(8); }
         content.addView(tv("Logros solo locales, sin cuentas ni servidor.",13,MUT,false)); }
+    int collectionCount(){ Set<String> s=new HashSet<>();
+        for(File f:games()) s.addAll(tagsOf(f)); return s.size(); }
     boolean hasCheat(){ for(File f:games()) if(!Cheats.load(cheatsDir,f.getName()).isEmpty())return true; return false; }
     void backup(){ content.addView(tv("🗄 Respaldo y WebDAV",24,TXT,true)); spacer(10);
         content.addView(tv("Respaldo ZIP: estados, memory cards, portadas y trucos. No incluye juegos ni BIOS.",14,MUT,false)); spacer(10);
@@ -350,6 +445,16 @@ public class MainActivity extends Activity {
         addBtn("⚙️ Configurar WebDAV",this::webdavConfig);
         addBtn("☁ Subir respaldo a WebDAV",()->webdav(true));
         addBtn("☁ Bajar respaldo de WebDAV",()->webdav(false));
+        addBtn("☁ Subir solo memory cards a WebDAV",()->webdavMemcards(true));
+        addBtn("☁ Bajar solo memory cards de WebDAV",()->webdavMemcards(false));
+        spacer(6); content.addView(tv("🕒 Respaldo automático local",16,TXT,true)); spacer(6);
+        content.addView(tv("Se guarda en la carpeta backups de la app al abrirla si ya venció el plazo (Android no lo corre con la app cerrada). Conserva los últimos 3. Sin juegos ni BIOS.",13,MUT,false)); spacer(8);
+        toggle("Respaldo automático", "auto_backup", false, "");
+        choice("Cada cuánto", "auto_backup_days", new String[]{"Diario","Cada 3 días","Semanal"});
+        long ab=prefs.getLong("auto_backup_last",0);
+        content.addView(tv(ab==0?"Último automático: nunca":"Último automático: "+
+            new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new Date(ab)),13,MUT,false)); spacer(8);
+        addBtn("🕒 Hacer respaldo local ahora",()->runAutoBackup(true));
         String url=prefs.getString("dav_url","");
         content.addView(tv(url.isEmpty()?"WebDAV sin configurar.":"WebDAV: "+url,13,MUT,false)); }
     void addBtn(String s,Runnable r){ Button b=btn(s,false); b.setOnClickListener(v->r.run());
@@ -413,6 +518,71 @@ public class MainActivity extends Activity {
                 }catch(Exception ex){ part.delete(); throw ex; } }
             runOnUiThread(()->Toast.makeText(this,"Memory card importada ✓",Toast.LENGTH_LONG).show());
         }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"Error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
+    void maybeAutoBackup(){ if(!prefs.getBoolean("auto_backup",false))return;
+        long[] days={1,3,7}; long gap=days[Math.min(prefs.getInt("auto_backup_days",0),2)]*24L*3600*1000;
+        if(System.currentTimeMillis()-prefs.getLong("auto_backup_last",0)>=gap) runAutoBackup(false); }
+    void runAutoBackup(boolean manual){ new Thread(()->{ try{ File zip=makeBackupZip();
+            File dir=new File(baseDir,"backups"); dir.mkdirs();
+            String name="orange-ps1-auto-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmm").format(new Date())+".zip";
+            File dst=new File(dir,name);
+            try(FileInputStream in=new FileInputStream(zip); FileOutputStream o=new FileOutputStream(dst)){
+                byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
+            File[] all=dir.listFiles((d,n)->n.startsWith("orange-ps1-auto-"));
+            if(all!=null){ Arrays.sort(all,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+                for(int i=3;i<all.length;i++) all[i].delete(); }
+            prefs.edit().putLong("auto_backup_last",System.currentTimeMillis()).apply();
+            runOnUiThread(()->{ Toast.makeText(this,"Respaldo local guardado ✓ "+name,Toast.LENGTH_LONG).show(); if(manual&&tab==6)refresh(); });
+        }catch(Exception e){ if(manual)runOnUiThread(()->Toast.makeText(this,"Respaldo local error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
+    File makeMemcardZip()throws Exception{ File zip=new File(getCacheDir(),"memorycards.zip");
+        try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(new FileOutputStream(zip))){
+            File[] fs=saveDir.listFiles(); int n=0; if(fs!=null) for(File f:fs) if(f.isFile()){
+                z.putNextEntry(new java.util.zip.ZipEntry("saves/"+f.getName())); n++;
+                try(FileInputStream in=new FileInputStream(f)){ byte[] buf=new byte[8192]; int r;
+                    while((r=in.read(buf))>0)z.write(buf,0,r); } z.closeEntry(); }
+            if(n==0)throw new Exception("sin memory cards todavía"); }
+        return zip; }
+    void webdavMemcards(boolean upload){ String base=prefs.getString("dav_url","");
+        if(base.isEmpty()){ Toast.makeText(this,"Configura WebDAV primero",Toast.LENGTH_LONG).show(); return; }
+        new AlertDialog.Builder(this).setTitle(upload?"☁ Subir memory cards":"☁ Bajar memory cards")
+            .setMessage(upload?"Sube solo tus memory cards a tu WebDAV (archivo orange-ps1-memorycards.zip), sin estados ni portadas."
+                :"Baja solo las memory cards de tu WebDAV y reemplaza las locales con ese archivo. Haz respaldo antes si dudas.")
+            .setPositiveButton(upload?"Subir":"Bajar",(d,w)->{ Toast.makeText(this,upload?"Subiendo memory cards…":"Bajando memory cards…",Toast.LENGTH_SHORT).show();
+                new Thread(()->{ try{ String url=base.endsWith("/")?base+"orange-ps1-memorycards.zip":base+"/orange-ps1-memorycards.zip";
+                    java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(10000); c.setReadTimeout(30000);
+                    String auth=android.util.Base64.encodeToString(
+                        (prefs.getString("dav_user","")+":"+prefs.getString("dav_pass","")).getBytes("UTF-8"),
+                        android.util.Base64.NO_WRAP);
+                    c.setRequestProperty("Authorization","Basic "+auth);
+                    if(upload){ File zip=makeMemcardZip(); c.setRequestMethod("PUT"); c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type","application/zip");
+                        try(OutputStream o=c.getOutputStream(); FileInputStream in=new FileInputStream(zip)){
+                            byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
+                        int code=c.getResponseCode(); if(code>=300)throw new Exception("HTTP "+code);
+                    } else { c.setRequestMethod("GET"); int code=c.getResponseCode();
+                        if(code>=300)throw new Exception("HTTP "+code); restoreZip(c.getInputStream()); }
+                    runOnUiThread(()->Toast.makeText(this,upload?"Memory cards subidas ✓":"Memory cards bajadas ✓",Toast.LENGTH_LONG).show());
+                }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"WebDAV memory cards error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); })
+            .setNegativeButton("Cancelar",null).show(); }
+    // ---- Mapeo de mando físico ----
+    static final String[] PAD_NAMES={"✕ Cruz","○ Círculo","□ Cuadrado","△ Triángulo","L1","R1","L2","R2","SELECT","START","▲ Arriba","▼ Abajo","◀ Izquierda","▶ Derecha","L3","R3"};
+    static final int[] PAD_IDS={Native.CRUZ,Native.CIRCULO,Native.CUADRADO,Native.TRIANGULO,Native.L1,Native.R1,Native.L2,Native.R2,Native.SELECT,Native.START,Native.UP,Native.DOWN,Native.LEFT,Native.RIGHT,Native.L3,Native.R3};
+    void gamepadMap(){ String[] items=new String[PAD_NAMES.length+1];
+        for(int i=0;i<PAD_NAMES.length;i++){ int kc=prefs.getInt("map_"+PAD_IDS[i],-1);
+            items[i]=PAD_NAMES[i]+"  →  "+(kc<0?"por defecto":KeyEvent.keyCodeToString(kc)); }
+        items[PAD_NAMES.length]="↺ Restablecer mapeo";
+        new AlertDialog.Builder(this).setTitle("🎮 Mapeo de mando").setItems(items,(d,w)->{
+            if(w==PAD_NAMES.length){ SharedPreferences.Editor e=prefs.edit();
+                for(int id:PAD_IDS)e.remove("map_"+id); e.apply();
+                Toast.makeText(this,"Mapeo restablecido",Toast.LENGTH_SHORT).show(); gamepadMap(); return; }
+            awaitingMap=PAD_IDS[w];
+            Toast.makeText(this,"Pulsa en tu mando el botón para "+PAD_NAMES[w],Toast.LENGTH_LONG).show(); }).show(); }
+    public boolean onKeyDown(int code,KeyEvent e){
+        if(awaitingMap>=0){ if(code!=KeyEvent.KEYCODE_BACK){
+                prefs.edit().putInt("map_"+awaitingMap,code).apply();
+                Toast.makeText(this,"Asignado: "+KeyEvent.keyCodeToString(code),Toast.LENGTH_SHORT).show(); }
+            awaitingMap=-1; gamepadMap(); return true; }
+        return super.onKeyDown(code,e); }
     void webdavConfig(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
         EditText url=new EditText(this); url.setHint("URL carpeta WebDAV"); url.setText(prefs.getString("dav_url","")); box.addView(url);
         EditText user=new EditText(this); user.setHint("Usuario"); user.setText(prefs.getString("dav_user","")); box.addView(user);
@@ -443,13 +613,23 @@ public class MainActivity extends Activity {
                 restoreZip(c.getInputStream()); }
             runOnUiThread(()->{ Toast.makeText(this,upload?"Respaldo subido a WebDAV ✓":"Respaldo bajado de WebDAV ✓",Toast.LENGTH_LONG).show(); refresh(); });
         }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"WebDAV error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
-    void joinRoom(){ EditText ip=new EditText(this); ip.setHint("IP del anfitrión, ej. 192.168.1.20");
-        ip.setText(prefs.getString("room_ip",""));
-        new AlertDialog.Builder(this).setTitle("👥 Unirse a sala WiFi").setView(ip)
-            .setMessage("Misma WiFi. El anfitrión crea la sala en su menú de partida y te da su IP.")
+    void joinRoom(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
+        EditText ip=new EditText(this); ip.setHint("IP del anfitrión, ej. 192.168.1.20");
+        ip.setText(prefs.getString("room_ip","")); box.addView(ip);
+        EditText name=new EditText(this); name.setHint("Tu nombre en la sala");
+        name.setText(prefs.getString("room_name","Jugador")); box.addView(name);
+        EditText pass=new EditText(this); pass.setHint("Contraseña de la sala (si tiene)");
+        pass.setInputType(0x81); box.addView(pass);
+        CheckBox spec=new CheckBox(this); spec.setText("Entrar como espectador (solo ver y chatear)"); box.addView(spec);
+        new AlertDialog.Builder(this).setTitle("👥 Unirse a sala WiFi").setView(box)
+            .setMessage("Misma WiFi. El anfitrión crea la sala en su menú de partida y te da su IP y contraseña si puso una.")
             .setPositiveButton("Unirse",(d,w)->{ String v=ip.getText().toString().trim();
-                if(v.isEmpty())return; prefs.edit().putString("room_ip",v).apply();
-                Intent i=new Intent(this,EmulatorActivity.class); i.putExtra("guestIp",v); startActivity(i); })
+                if(v.isEmpty())return;
+                String nm=name.getText().toString().trim(); if(nm.isEmpty())nm="Jugador";
+                prefs.edit().putString("room_ip",v).putString("room_name",nm).apply();
+                Intent i=new Intent(this,EmulatorActivity.class); i.putExtra("guestIp",v);
+                i.putExtra("guestName",nm); i.putExtra("guestPass",pass.getText().toString());
+                i.putExtra("spectator",spec.isChecked()); startActivity(i); })
             .setNegativeButton("Cancelar",null).show(); }
 
     void checkUpdate(boolean manual){
@@ -464,13 +644,17 @@ public class MainActivity extends Activity {
             String l; while((l=r.readLine())!=null)sb.append(l); }
         org.json.JSONObject j=new org.json.JSONObject(sb.toString());
         String tag=j.optString("tag_name",""); String url=j.optString("html_url","");
-        String cur="v1.4.0";
+        String notes=j.optString("body",""); if(notes.length()>500)notes=notes.substring(0,500)+"…";
+        org.json.JSONArray assets=j.optJSONArray("assets");
+        if(assets!=null) for(int i=0;i<assets.length();i++){ org.json.JSONObject a=assets.optJSONObject(i);
+            if(a!=null&&a.optString("name","").endsWith(".apk")){ url=a.optString("browser_download_url",url); break; } }
+        String cur="v1.5.0"; final String dl=url, nt=notes;
         runOnUiThread(()->{ if(isFinishing()||isDestroyed())return;
             if(!tag.isEmpty()&&newer(tag,cur))
             new AlertDialog.Builder(this).setTitle("🍊 Actualización encontrada")
-                .setMessage("Orange PS1 "+tag+" ya está disponible.")
-                .setPositiveButton("Descargar",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))))
+                .setMessage("Orange PS1 "+tag+" ya está disponible (tienes v1.5.0).\n\n"+nt)
+                .setPositiveButton("Descargar APK",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(dl))))
                 .setNegativeButton("Después",null).show();
-            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.4.0)",Toast.LENGTH_LONG).show(); });
+            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.5.0)",Toast.LENGTH_LONG).show(); });
         }catch(Exception e){ if(manual) runOnUiThread(()->Toast.makeText(this,"No se pudo comprobar (sin conexión)",Toast.LENGTH_LONG).show()); } }).start(); }
 }

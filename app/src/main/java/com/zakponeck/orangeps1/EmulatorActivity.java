@@ -32,6 +32,9 @@ public class EmulatorActivity extends Activity {
     volatile byte[] pendingState=null; long frameCount=0;
     volatile List<Bitmap> gifFrames=null; volatile Mp4Recorder mp4=null; volatile int mp4Left=0;
     ServerSocket server; final List<Socket> guests=new CopyOnWriteArrayList<>();
+    final Map<Socket,Integer> guestPort=new ConcurrentHashMap<>();
+    final Map<Socket,String> guestName=new ConcurrentHashMap<>();
+    String roomName="Sala Orange", roomPass="", myName="Jugador", guestPass=""; boolean spectator=false;
     Socket guestSocket; PrintWriter guestOut; volatile boolean netRun=false;
     View filterView;
 
@@ -39,6 +42,9 @@ public class EmulatorActivity extends Activity {
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
         vib=(Vibrator)getSystemService(VIBRATOR_SERVICE);
         guestIp=getIntent().getStringExtra("guestIp"); guest=guestIp!=null;
+        if(getIntent().getStringExtra("guestName")!=null)myName=getIntent().getStringExtra("guestName");
+        if(getIntent().getStringExtra("guestPass")!=null)guestPass=getIntent().getStringExtra("guestPass");
+        spectator=getIntent().getBooleanExtra("spectator",false);
         game=new File(guest?"sala-wifi":getIntent().getStringExtra("game"));
         File base=getExternalFilesDir(null); if(base==null)base=getFilesDir();
         systemDir=new File(base,"system"); saveDir=new File(base,"saves"); statesDir=new File(base,"states");
@@ -68,7 +74,7 @@ public class EmulatorActivity extends Activity {
         root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
         filterView=new View(this){ Paint scanPaint, vigPaint; int builtMode=-1,builtW=0,builtH=0;
             protected void onDraw(Canvas cv){ super.onDraw(cv);
-            int mode=prefs.getInt("filter",0); if(mode==0)return;
+            int mode=guest?prefs.getInt("filter",0):intPref("filter",0); if(mode==0)return;
             if(mode!=builtMode||getWidth()!=builtW||getHeight()!=builtH){
                 builtMode=mode; builtW=getWidth(); builtH=getHeight();
                 int step=mode==3?3:4;
@@ -117,7 +123,8 @@ public class EmulatorActivity extends Activity {
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(color); g.setStroke(2,0x88FFFFFF);
         b.setBackground(g); b.setPadding(0,0,0,0); return b; }
-    Button holdBtn(String s,int id){ Button b=roundBtn(s,0x99332255);
+    Button holdBtn(String s,int id){ Button b=roundBtn(s,prefs.getBoolean("ctrl_opaque",false)?0xF0332255:0x99332255);
+        b.setContentDescription("Botón "+s);
         int w=s.length()>2?dp(74):dp(ctrl()); int h=s.length()>2?dp(40):dp(ctrl());
         b.setLayoutParams(new LinearLayout.LayoutParams(w,h));
         b.setOnTouchListener((v,e)->{ if(e.getAction()==MotionEvent.ACTION_DOWN){
@@ -165,7 +172,7 @@ public class EmulatorActivity extends Activity {
     void applyOptions(){
         Native.setCoreOption("pcsx_rearmed_bios","auto");
         Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",boolPref("enhance",false)?"enabled":"disabled");
-        Native.setCoreOption("pcsx_rearmed_dithering",prefs.getBoolean("dither",true)?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_dithering",boolPref("dither",true)?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_frameskip_type",boolPref("frameskip",false)?"auto":"disabled");
         Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"enabled":"disabled");
         int region=prefs.getInt("region",0);
@@ -232,14 +239,15 @@ public class EmulatorActivity extends Activity {
         Native.setAnalog(0,0,0,0); Native.setAnalog(0,1,0,0); }
     void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
 
-    void showMenu(){ if(guest){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi")
-            .setItems(new String[]{"▶ Seguir","🚪 Salir de la sala"},(d,w)->{ if(w==1)finish(); }).show(); return; }
+    void showMenu(){ if(guest){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi"+(spectator?" · espectador":""))
+            .setItems(new String[]{"▶ Seguir","💬 Chat de la sala","🚪 Salir de la sala"},
+                (d,w)->{ if(w==1)chatDialog(); else if(w==2)finish(); }).show(); return; }
         paused=true; menuOpen=true; clearButtons();
         String[] items={"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
-            "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[prefs.getInt("filter",0)],
-            "📸 Captura","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
-            server==null?"👥 Crear sala WiFi (2-4)":"👥 Sala activa: "+guests.size()+" invitado(s)",
-            "▶ Seguir jugando","🚪 Salir"};
+            "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
+            "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
+            server==null?"👥 Crear sala WiFi (2-4 + espectadores)":"👥 Sala activa: "+guests.size()+" en sala",
+            "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"};
         new AlertDialog.Builder(this).setTitle(game.getName()).setItems(items,(d,w)->{
             if(w==0) new AlertDialog.Builder(this).setTitle("↺ Reiniciar juego")
                 .setMessage("¿Reiniciar? Se pierde el progreso no guardado. Memory card y estados se conservan.")
@@ -255,13 +263,16 @@ public class EmulatorActivity extends Activity {
                 i.setType("*/*"); startActivityForResult(i,REQ_DISC); }
             else if(w==5){ speed=speed>=3?1:speed+1; paused=false; menuOpen=false; toast("Velocidad "+speed+"x"); }
             else if(w==6) cheatsMenu();
-            else if(w==7){ int f=(prefs.getInt("filter",0)+1)%4; prefs.edit().putInt("filter",f).apply();
+            else if(w==7){ int f=(intPref("filter",0)+1)%4;
+                prefs.edit().putInt("pg_filter_"+game.getName(),f).apply();
                 filterView.invalidate(); paused=false; menuOpen=false; toast("Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[f]); }
-            else if(w==8){ capture(); paused=false; menuOpen=false; }
-            else if(w==9){ gifFrames=Collections.synchronizedList(new ArrayList<>()); paused=false; menuOpen=false; toast("🎞 Grabando GIF 5 s…"); }
-            else if(w==10){ startMp4(); paused=false; menuOpen=false; }
-            else if(w==11){ if(server==null){startRoom(); paused=false; menuOpen=false;} else roomMenu(); }
-            else if(w==12){ paused=false; menuOpen=false; }
+            else if(w==8){ capture(false); paused=false; menuOpen=false; }
+            else if(w==9){ capture(true); paused=false; menuOpen=false; }
+            else if(w==10){ gifFrames=Collections.synchronizedList(new ArrayList<>()); paused=false; menuOpen=false; toast("🎞 Grabando GIF 5 s…"); }
+            else if(w==11){ startMp4(); paused=false; menuOpen=false; }
+            else if(w==12){ if(server==null){createRoomDialog();} else roomMenu(); }
+            else if(w==13){ chatDialog(); }
+            else if(w==14){ paused=false; menuOpen=false; }
             else finish();
         }).setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
     File stateFile(int slot){ return new File(statesDir,game.getName()+".state"+slot); }
@@ -286,15 +297,21 @@ public class EmulatorActivity extends Activity {
                     pendingState=data; toast("Estado "+(w+1)+" cargando…"); }
                      catch(Exception e){ toast("Error al cargar"); } }
             paused=false; menuOpen=false; }).setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
-    void capture(){ if(bitmap==null)return; final Bitmap copy;
+    void capture(boolean share){ if(bitmap==null){toast("Aún sin imagen");return;} final Bitmap copy;
         synchronized(this){ copy=bitmap.copy(Bitmap.Config.ARGB_8888,false); }
         new Thread(()->{ try{ File out=mediaFile(".png");
             try(FileOutputStream o=new FileOutputStream(out)){ copy.compress(Bitmap.CompressFormat.PNG,100,o); }
-            publishMedia(out,"image/png");
+            Uri uri=publishMedia(out,"image/png");
             prefs.edit().putInt("captures",prefs.getInt("captures",0)+1).apply();
-            runOnUiThread(()->toast("Captura guardada en Pictures/OrangePS1"));
+            runOnUiThread(()->{ toast("Captura guardada en Pictures/OrangePS1");
+                if(share&&uri!=null){ Intent i=new Intent(Intent.ACTION_SEND);
+                    i.setType("image/png"); i.putExtra(Intent.EXTRA_STREAM,uri);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try{ startActivity(Intent.createChooser(i,"Compartir captura")); }
+                    catch(Exception e){ toast("Sin app para compartir"); } }
+                else if(share) toast("Compartir necesita Android 10+; captura sí se guardó"); });
         }catch(Exception e){ runOnUiThread(()->toast("No se pudo guardar captura")); } }).start(); }
-    void publishMedia(File f,String mime)throws Exception{
+    Uri publishMedia(File f,String mime)throws Exception{
         if(Build.VERSION.SDK_INT>=29){ ContentValues v=new ContentValues();
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,f.getName());
             v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mime);
@@ -305,19 +322,19 @@ public class EmulatorActivity extends Activity {
             if(uri==null)throw new Exception("MediaStore");
             try(OutputStream o=getContentResolver().openOutputStream(uri); FileInputStream in=new FileInputStream(f)){
                 byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
-            f.delete();
+            f.delete(); return uri;
         } else { File dir=new File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_PICTURES),"OrangePS1"); dir.mkdirs();
             File dst=new File(dir,f.getName());
             try(FileInputStream in=new FileInputStream(f); FileOutputStream o=new FileOutputStream(dst)){
                 byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
-            sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,Uri.fromFile(dst))); } }
+            sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,Uri.fromFile(dst))); return null; } }
 
 
     void cheatsMenu(){ List<Cheats.Cheat> list=Cheats.load(cheatsDir,game.getName());
         if(list.isEmpty()){ toast("Sin trucos. Agrégalos en la biblioteca: mantén presionado el juego → Trucos."); paused=false; menuOpen=false; return; }
         String[] items=new String[list.size()];
-        for(int i=0;i<list.size();i++) items[i]=(list.get(i).on?"✅ ":"⬜ ")+list.get(i).name;
+        for(int i=0;i<list.size();i++) items[i]=(list.get(i).on?"✅ ":"⬜ ")+(list.get(i).fav?"⭐ ":"")+list.get(i).name;
         new AlertDialog.Builder(this).setTitle("🎩 Trucos GameShark").setItems(items,(d,w)->{
             list.get(w).on=!list.get(w).on; Cheats.save(cheatsDir,game.getName(),list);
             nativeQueue.add(()->Cheats.apply(cheatsDir,game.getName())); toast("🎩 Trucos actualizados"); paused=false; menuOpen=false;
@@ -344,15 +361,59 @@ public class EmulatorActivity extends Activity {
                 while(addrs.hasMoreElements()){ InetAddress a=addrs.nextElement();
                     if(!a.isLoopbackAddress()&&a instanceof Inet4Address)return a.getHostAddress(); } }
         }catch(Exception e){} return "?"; }
-    void roomMenu(){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi activa")
-            .setMessage("IP para invitados: "+localIp()+"\nInvitados: "+guests.size()+" de 3")
+    void createRoomDialog(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
+        EditText rn=new EditText(this); rn.setHint("Nombre de la sala");
+        rn.setText(prefs.getString("room_title","Sala Orange")); box.addView(rn);
+        EditText mn=new EditText(this); mn.setHint("Tu nombre");
+        mn.setText(prefs.getString("room_name","Anfitrión")); box.addView(mn);
+        EditText pw=new EditText(this); pw.setHint("Contraseña (opcional)"); pw.setInputType(0x81); box.addView(pw);
+        new AlertDialog.Builder(this).setTitle("👥 Crear sala WiFi").setView(box)
+            .setMessage("Jugadores 2-4 + espectadores, misma WiFi. Comparte tu IP y la contraseña si pones una.")
+            .setPositiveButton("Crear sala",(d,w)->{ roomName=rn.getText().toString().trim();
+                if(roomName.isEmpty())roomName="Sala Orange";
+                myName=mn.getText().toString().trim(); if(myName.isEmpty())myName="Anfitrión";
+                roomPass=pw.getText().toString();
+                prefs.edit().putString("room_title",roomName).putString("room_name",myName).apply();
+                startRoom(); paused=false; menuOpen=false; })
+            .setNegativeButton("Cancelar",(d,w)->{paused=false;menuOpen=false;})
+            .setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
+    void chatDialog(){ if(server==null&&!guest){ toast("Crea o únete a una sala primero"); paused=false; menuOpen=false; return; }
+        EditText e=new EditText(this); e.setHint("Mensaje para la sala");
+        new AlertDialog.Builder(this).setTitle("💬 Chat de la sala").setView(e)
+            .setPositiveButton("Enviar",(d,w)->{ String msg=e.getText().toString().trim()
+                    .replace('\n',' ').replace('\t',' ');
+                if(msg.isEmpty()){paused=false;menuOpen=false;return;}
+                if(msg.length()>200)msg=msg.substring(0,200);
+                if(guest) sendGuest("CHAT\t"+msg);
+                else { broadcastChat(myName+": "+msg,null); toast("💬 Tú: "+msg); }
+                paused=false; menuOpen=false; })
+            .setNegativeButton("Cancelar",(d,w)->{paused=false;menuOpen=false;})
+            .setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
+    void sendFramed(Socket g,int type,byte[] data){ try{ synchronized(g){ OutputStream o=g.getOutputStream();
+            o.write(type); o.write((data.length>>24)&255); o.write((data.length>>16)&255);
+            o.write((data.length>>8)&255); o.write(data.length&255); o.write(data); o.flush(); } }
+        catch(Exception e){ guests.remove(g); } }
+    void broadcastChat(String msg,Socket except){ byte[] data;
+        try{ data=msg.getBytes("UTF-8"); }catch(Exception e){ return; }
+        for(Socket g:new ArrayList<>(guests)) if(g!=except) sendFramed(g,'C',data); }
+    void roomMenu(){ StringBuilder sb=new StringBuilder();
+        sb.append("Sala: ").append(roomName).append("\nIP para invitados: ").append(localIp());
+        sb.append(roomPass.isEmpty()?"\nSin contraseña":"\nCon contraseña (la que pusiste)");
+        sb.append("\nEn sala: ").append(guests.size()).append(" (jugadores 2-4 + espectadores)");
+        for(Socket g:guests){ Integer p=guestPort.get(g);
+            sb.append("\n• ").append(guestName.getOrDefault(g,"?"))
+              .append(p!=null&&p>0?" · jugador "+(p+1):" · espectador"); }
+        new AlertDialog.Builder(this).setTitle("👥 Sala WiFi activa").setMessage(sb.toString())
             .setPositiveButton("Seguir jugando",(d,w)->{paused=false;menuOpen=false;})
+            .setNeutralButton("💬 Chat",(d,w)->chatDialog())
             .setNegativeButton("Cerrar sala",(d,w)->{ closeRoom(); paused=false; menuOpen=false; })
             .setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
     void closeRoom(){ ServerSocket s=server; server=null; netRun=false;
+        broadcastChat("La sala se cerró",null);
         try{ if(s!=null)s.close(); }catch(Exception e){}
         for(Socket g:new ArrayList<>(guests)) try{g.close();}catch(Exception e){}
-        guests.clear(); synchronized(guestSlots){ for(int i=0;i<4;i++)guestSlots[i]=false; }
+        guests.clear(); guestPort.clear(); guestName.clear();
+        synchronized(guestSlots){ for(int i=0;i<4;i++)guestSlots[i]=false; }
         for(int p=1;p<4;p++){ for(int i=0;i<16;i++)Native.setButtonPort(p,i,false);
             Native.setAnalog(p,0,0,0); Native.setAnalog(p,1,0,0); }
         toast("Sala cerrada"); }
@@ -361,38 +422,56 @@ public class EmulatorActivity extends Activity {
         netRun=true;
         final ServerSocket srv=server;
         new Thread(()->{ try{
-                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("👥 Sala WiFi creada")
+                runOnUiThread(()->new AlertDialog.Builder(this).setTitle("👥 Sala «"+roomName+"» creada")
                     .setMessage("En el otro teléfono: Orange PS1 → ☰ → Unirse a sala WiFi → IP:\n\n"+localIp()
-                        +"\n\nHasta 3 invitados (jugadores 2-4), misma WiFi. Tú eres jugador 1.")
+                        +(roomPass.isEmpty()?"\n\nSin contraseña.":"\n\nCon la contraseña que pusiste.")
+                        +"\n\nJugadores 2-4 + espectadores, misma WiFi. Tú eres jugador 1. Chat en el menú ☰.")
                     .setPositiveButton("Entendido",null).show());
                 while(netRun&&server==srv){ Socket g=srv.accept(); g.setTcpNoDelay(true);
-                    int found=-1; synchronized(guestSlots){ for(int i=1;i<4;i++) if(!guestSlots[i]){found=i;break;}
-                        if(found>0)guestSlots[found]=true; }
-                    if(found<0){ g.close(); continue; }
-                    guests.add(g); final int port=found; // 1..3 fijo
-                    nativeQueue.add(()->Native.setControllerDevice(port,Native.DEV_DUALSHOCK));
-                    runOnUiThread(()->toast("👥 Jugador "+(port+1)+" conectado"));
-                    new Thread(()->guestReader(g,port)).start(); }
+                    new Thread(()->guestReader(g)).start(); }
             }catch(Exception e){ if(netRun)runOnUiThread(()->toast("Sala error: "+e.getMessage())); } }).start(); }
-    void guestReader(Socket g,int port){ try{ BufferedReader r=new BufferedReader(
-            new InputStreamReader(g.getInputStream(),"UTF-8")); String line;
-            while(netRun&&(line=r.readLine())!=null){ String[] p=line.split(" ");
+    void guestReader(Socket g){ int port=0; String name="Jugador";
+        try{ BufferedReader r=new BufferedReader(new InputStreamReader(g.getInputStream(),"UTF-8"));
+            String hello=r.readLine(); if(hello==null)throw new Exception("sin saludo");
+            String[] hp=hello.split("\t",4);
+            if(hp.length<4||!hp[0].equals("HELLO"))throw new Exception("protocolo");
+            name=hp[1].trim(); if(name.isEmpty())name="Jugador"; if(name.length()>24)name=name.substring(0,24);
+            if(!roomPass.isEmpty()&&!roomPass.equals(hp[2])){
+                sendFramed(g,'C',"Contraseña incorrecta".getBytes("UTF-8"));
+                try{Thread.sleep(300);}catch(Exception e){} g.close(); return; }
+            boolean wantsPlay=!hp[3].equals("spec");
+            if(wantsPlay){ synchronized(guestSlots){ for(int i=1;i<4;i++) if(!guestSlots[i]){port=i;break;}
+                    if(port>0)guestSlots[port]=true; } }
+            guestPort.put(g,port); guestName.put(g,name); guests.add(g);
+            final int fp=port; final String fn=name;
+            if(port>0) nativeQueue.add(()->Native.setControllerDevice(fp,Native.DEV_DUALSHOCK));
+            runOnUiThread(()->toast("👥 "+fn+(fp>0?" · jugador "+(fp+1):" · espectador")+" entró a «"+roomName+"»"));
+            broadcastChat(fn+(fp>0?" entró como jugador "+(fp+1):" entró como espectador")+" a «"+roomName+"»",null);
+            if(wantsPlay&&port==0) sendFramed(g,'C',"Jugadores completos: entras como espectador".getBytes("UTF-8"));
+            String line;
+            while(netRun&&(line=r.readLine())!=null){
+                if(line.startsWith("CHAT\t")){ String msg=line.substring(5).trim();
+                    if(!msg.isEmpty()){ if(msg.length()>200)msg=msg.substring(0,200);
+                        broadcastChat(name+": "+msg,null);
+                        final String fm=msg, fnn=name;
+                        runOnUiThread(()->toast("💬 "+fnn+": "+fm)); } continue; }
+                if(port==0)continue; // espectador no manda controles
+                String[] p=line.split(" ");
                 if(p[0].equals("B")&&p.length==3) Native.setButtonPort(port,Integer.parseInt(p[1]),p[2].equals("1"));
                 else if(p[0].equals("A")&&p.length==4) Native.setAnalog(port,Integer.parseInt(p[1]),
                     Integer.parseInt(p[2]),Integer.parseInt(p[3])); }
         }catch(Exception e){}
-        guests.remove(g); synchronized(guestSlots){ guestSlots[port]=false; }
-        for(int i=0;i<16;i++)Native.setButtonPort(port,i,false);
-        Native.setAnalog(port,0,0,0); Native.setAnalog(port,1,0,0);
+        boolean wasIn=guests.remove(g); guestPort.remove(g); guestName.remove(g);
+        if(port>0){ synchronized(guestSlots){ guestSlots[port]=false; }
+            for(int i=0;i<16;i++)Native.setButtonPort(port,i,false);
+            Native.setAnalog(port,0,0,0); Native.setAnalog(port,1,0,0); }
         try{g.close();}catch(Exception e){}
-        if(netRun)runOnUiThread(()->toast("👥 Jugador "+(port+1)+" salió")); }
+        if(netRun&&wasIn){ broadcastChat(name+" salió de la sala",null);
+            final String fn=name; runOnUiThread(()->toast("👥 "+fn+" salió")); } }
     void sendFrameToGuests(Bitmap bmp){ try{ Bitmap small=Bitmap.createScaledBitmap(bmp,480,360,true);
             ByteArrayOutputStream bos=new ByteArrayOutputStream();
             small.compress(Bitmap.CompressFormat.JPEG,55,bos); byte[] data=bos.toByteArray();
-            for(Socket g:new ArrayList<>(guests)){ try{ synchronized(g){ OutputStream o=g.getOutputStream();
-                    o.write((data.length>>24)&255); o.write((data.length>>16)&255);
-                    o.write((data.length>>8)&255); o.write(data.length&255);
-                    o.write(data); o.flush(); } }catch(Exception e){ guests.remove(g); } }
+            for(Socket g:new ArrayList<>(guests)) sendFramed(g,'F',data);
         }catch(Exception e){} }
     void sendGuest(String line){ if(guestOut==null)return;
         if(guestSender==null)guestSender=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -401,14 +480,20 @@ public class EmulatorActivity extends Activity {
         hud.setText("👥 Conectando a "+guestIp+"…");
         new Thread(()->{ try{ guestSocket=new Socket(); guestSocket.connect(new InetSocketAddress(guestIp,47831),8000);
                 guestOut=new PrintWriter(new OutputStreamWriter(guestSocket.getOutputStream(),"UTF-8"));
-                runOnUiThread(()->hud.setText("👥 En sala de "+guestIp+" · tus botones son jugador 2-4"));
+                guestOut.println("HELLO\t"+myName.replace('\t',' ')+"\t"+guestPass+"\t"+(spectator?"spec":"play"));
+                guestOut.flush();
+                runOnUiThread(()->hud.setText(spectator?"👥 Espectador en "+guestIp+" · chat en ☰"
+                    :"👥 En sala de "+guestIp+" · tus botones son jugador 2-4 · chat en ☰"));
                 InputStream in=guestSocket.getInputStream();
-                while(netRun){ int len=0; for(int i=0;i<4;i++){ int b=in.read(); if(b<0)throw new Exception("sala cerrada"); len=(len<<8)|b; }
+                while(netRun){ int type=in.read(); if(type<0)throw new Exception("sala cerrada");
+                    int len=0; for(int i=0;i<4;i++){ int b=in.read(); if(b<0)throw new Exception("sala cerrada"); len=(len<<8)|b; }
                     if(len<=0||len>2000000)throw new Exception("frame inválido");
                     byte[] data=new byte[len]; int off=0;
                     while(off<len){ int n=in.read(data,off,len-off); if(n<0)throw new Exception("sala cerrada"); off+=n; }
-                    final Bitmap bmp=BitmapFactory.decodeByteArray(data,0,len);
-                    if(bmp!=null) runOnUiThread(()->screen.setImageBitmap(bmp)); }
+                    if(type=='C'){ final String msg=new String(data,"UTF-8");
+                        runOnUiThread(()->toast("💬 "+msg)); }
+                    else { final Bitmap bmp=BitmapFactory.decodeByteArray(data,0,len);
+                        if(bmp!=null) runOnUiThread(()->screen.setImageBitmap(bmp)); } }
             }catch(Exception e){ runOnUiThread(()->{ toast("No se pudo unir: "+e.getMessage()); finish(); }); } }).start(); }
 
     protected void onActivityResult(int req,int res,Intent data){ super.onActivityResult(req,res,data);
@@ -428,11 +513,14 @@ public class EmulatorActivity extends Activity {
                     }catch(Exception e){ runOnUiThread(()->toast("No se pudo cambiar disco")); } }).start(); } } }
 
     public boolean onKeyDown(int code,KeyEvent e){
-        int id=mapKey(code); if(id>=0){ Native.setButton(id,true); return true; }
+        int id=mapKey(code); if(id>=0){ if(guest&&!spectator)sendGuest("B "+id+" 1");
+            else if(!guest)Native.setButton(id,true); return true; }
         if(code==KeyEvent.KEYCODE_BACK){ showMenu(); return true; } return super.onKeyDown(code,e); }
     public boolean onKeyUp(int code,KeyEvent e){ int id=mapKey(code);
-        if(id>=0){ Native.setButton(id,false); return true; } return super.onKeyUp(code,e); }
-    int mapKey(int c){ switch(c){
+        if(id>=0){ if(guest&&!spectator)sendGuest("B "+id+" 0");
+            else if(!guest)Native.setButton(id,false); return true; } return super.onKeyUp(code,e); }
+    int mapKey(int c){ for(int id=0;id<16;id++) if(prefs.getInt("map_"+id,-1)==c)return id;
+        switch(c){
         case KeyEvent.KEYCODE_DPAD_UP:return Native.UP; case KeyEvent.KEYCODE_DPAD_DOWN:return Native.DOWN;
         case KeyEvent.KEYCODE_DPAD_LEFT:return Native.LEFT; case KeyEvent.KEYCODE_DPAD_RIGHT:return Native.RIGHT;
         case KeyEvent.KEYCODE_BUTTON_A:return Native.CRUZ; case KeyEvent.KEYCODE_BUTTON_B:return Native.CIRCULO;
@@ -440,6 +528,7 @@ public class EmulatorActivity extends Activity {
         case KeyEvent.KEYCODE_BUTTON_L1:return Native.L1; case KeyEvent.KEYCODE_BUTTON_R1:return Native.R1;
         case KeyEvent.KEYCODE_BUTTON_L2:return Native.L2; case KeyEvent.KEYCODE_BUTTON_R2:return Native.R2;
         case KeyEvent.KEYCODE_BUTTON_START:return Native.START; case KeyEvent.KEYCODE_BUTTON_SELECT:return Native.SELECT;
+        case KeyEvent.KEYCODE_BUTTON_THUMBL:return Native.L3; case KeyEvent.KEYCODE_BUTTON_THUMBR:return Native.R3;
         default:return -1; } }
     public boolean onGenericMotionEvent(MotionEvent e){
         if((e.getSource()&InputDevice.SOURCE_JOYSTICK)!=0){
