@@ -58,6 +58,7 @@ static volatile int gun_pos[4][2]; static volatile int gun_trigger[4];
 static char system_dir[1024] = "", save_dir[1024] = "";
 static char opt_keys[16][128]; static char opt_vals[16][128]; static int opt_count = 0;
 static double sample_rate = 48000;
+static double core_fps = 59.94;
 
 #define AUDIO_CAP (65536 * 2)
 static int16_t audio_buf[AUDIO_CAP];
@@ -100,6 +101,9 @@ static void video_cb(const void* data, unsigned w, unsigned h, size_t pitch) {
     if (w > MAX_W) w = MAX_W;
     if (h > MAX_H) h = MAX_H;
     frame_w = w; frame_h = h;
+    if (pixel_format == 2 && pitch == (size_t)w * 2) {
+        memcpy(framebuf, data, (size_t)w * h * 2); return;
+    }
     for (unsigned y = 0; y < h; y++) {
         const uint8_t* row = (const uint8_t*)data + y * pitch;
         for (unsigned x = 0; x < w; x++) {
@@ -187,6 +191,7 @@ JNIEXPORT jboolean JNICALL Java_com_zakponeck_orangeps1_Native_loadGame(JNIEnv* 
         struct retro_system_av_info av; memset(&av, 0, sizeof(av));
         R.get_system_av_info(&av);
         if (av.timing.sample_rate > 8000) sample_rate = av.timing.sample_rate;
+        if (av.timing.fps > 10 && av.timing.fps < 240) core_fps = av.timing.fps;
         if (av.geometry.base_width) { frame_w = av.geometry.base_width; frame_h = av.geometry.base_height; }
     }
     return ok ? JNI_TRUE : JNI_FALSE;
@@ -201,6 +206,7 @@ JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_copyFrame(JNIEnv* env
     return (jint)(frame_w | (frame_h << 16));
 }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_sampleRate(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jint)sample_rate; }
+JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_fpsX100(JNIEnv* env, jclass cls) { (void)env; (void)cls; return (jint)(core_fps * 100.0); }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_drainAudio(JNIEnv* env, jclass cls, jshortArray out) {
     (void)cls;
     jsize cap = (*env)->GetArrayLength(env, out);

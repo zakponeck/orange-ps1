@@ -116,6 +116,12 @@ public class MainActivity extends Activity {
         refreshListOnly();
     }
     LinearLayout listBox;
+    final java.util.HashMap<String,Bitmap> coverCache=new java.util.HashMap<>();
+    Bitmap coverBitmap(File f){ String k=f.getAbsolutePath()+"@"+f.lastModified();
+        Bitmap b=coverCache.get(k); if(b!=null)return b;
+        b=BitmapFactory.decodeFile(f.getAbsolutePath());
+        if(b!=null){ if(coverCache.size()>60)coverCache.clear(); coverCache.put(k,b); }
+        return b; }
     void spacer(int h){ View v=new View(this); content.addView(v,new LinearLayout.LayoutParams(-1,dp(h))); }
     void refreshListOnly(){ if(listBox==null)return; listBox.removeAllViews();
         List<File> gs=games(); int shown=0;
@@ -133,15 +139,17 @@ public class MainActivity extends Activity {
         c.setBackground(grad(PANEL,0xFF2A1E47,30)); c.setPadding(16,16,16,16); c.setGravity(Gravity.CENTER_VERTICAL);
         File coverFile=new File(coversDir,f.getName()+".png");
         if(coverFile.exists()){ ImageView iv=new ImageView(this);
-            iv.setImageBitmap(BitmapFactory.decodeFile(coverFile.getAbsolutePath()));
+            iv.setImageBitmap(coverBitmap(coverFile));
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             c.addView(iv,new LinearLayout.LayoutParams(dp(84),dp(84))); }
         else{ TextView cover=tv("🍊\nPS1",18,0xFFFFFFFF,true); cover.setGravity(Gravity.CENTER);
             cover.setBackground(grad(ORANGE,0xFF8A2BE2,24));
             c.addView(cover,new LinearLayout.LayoutParams(dp(84),dp(84))); }
         LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(18,0,8,0);
-        info.addView(tv(pretty(f),19,TXT,true));
-        info.addView(tv(f.getName()+" · "+size(f),12,MUT,false));
+        TextView tt=tv(pretty(f),19,TXT,true); tt.setSingleLine(true);
+        tt.setEllipsize(android.text.TextUtils.TruncateAt.END); info.addView(tt);
+        TextView st=tv(f.getName()+" · "+size(f),12,MUT,false); st.setSingleLine(true);
+        st.setEllipsize(android.text.TextUtils.TruncateAt.END); info.addView(st);
         long played=prefs.getLong("play_"+f.getName(),0);
         if(played>0) info.addView(tv("Jugado: "+(played/60000)+" min",12,GOLD,false));
         c.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -180,7 +188,7 @@ public class MainActivity extends Activity {
         choice("Región", "region", new String[]{"Automática","NTSC","PAL"});
         choice("Tamaño de controles", "ctrlsize", new String[]{"Normal","Grande","Pequeño"});
         choice("Filtro de pantalla", "filter", new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"});
-        toggle("Rebobinar (guardar puntos cada 2 s)", "rewind", true, "En el menú de partida: ⏪ Rebobinar.");
+        toggle("Rebobinar (guardar puntos cada 3 s)", "rewind", true, "En el menú de partida: ⏪ Rebobinar.");
         Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.min(prefs.getInt("theme",0),4)],false);
         theme.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tema").setItems(THEME_NAMES,(d,w)->{
             prefs.edit().putInt("theme",w).apply(); recreate(); }).show());
@@ -204,7 +212,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.3.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.4.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -302,7 +310,7 @@ public class MainActivity extends Activity {
     void stats(){ content.addView(tv("📊 Estadísticas",24,TXT,true)); spacer(10);
         List<File> gs=games(); File best=null; long bestMs=0;
         for(File f:gs){ long ms=prefs.getLong("play_"+f.getName(),0); if(ms>bestMs){bestMs=ms;best=f;} }
-        int states=0; File[] sf=statesDir.listFiles(); if(sf!=null)states=sf.length;
+        int states=0; File[] sf=statesDir.listFiles(); if(sf!=null)for(File x:sf)if(!x.getName().endsWith(".part"))states++;
         int covers=0; File[] cf=coversDir.listFiles(); if(cf!=null)covers=cf.length;
         int cheats=0; for(File f:gs) cheats+=Cheats.load(cheatsDir,f.getName()).size();
         String s="Juegos en biblioteca: "+gs.size()
@@ -367,10 +375,13 @@ public class MainActivity extends Activity {
                 String canon=dst.getCanonicalPath();
                 if(!canon.startsWith(baseDir.getCanonicalPath()))continue;
                 dst.getParentFile().mkdirs();
+                if(++n>500)throw new Exception("demasiados archivos");
+                File part=new File(dst.getParentFile(),dst.getName()+".part");
                 long total=0;
-                try(FileOutputStream o=new FileOutputStream(dst)){ int r; while((r=z.read(buf))>0){ total+=r;
+                try{ try(FileOutputStream o=new FileOutputStream(part)){ int r; while((r=z.read(buf))>0){ total+=r;
                     if(total>64L*1024*1024)throw new Exception("archivo demasiado grande"); o.write(buf,0,r); } }
-                n++; } }
+                    if(!part.renameTo(dst))throw new Exception("rename");
+                }catch(Exception ex){ part.delete(); throw ex; } } }
         if(n==0)throw new Exception("zip vacío"); }
     void exportZipTo(Uri u){ new Thread(()->{ try{ File zip=makeBackupZip();
             try(OutputStream o=getContentResolver().openOutputStream(u); FileInputStream in=new FileInputStream(zip)){
@@ -391,9 +402,15 @@ public class MainActivity extends Activity {
     void importMemcardFrom(Uri u){ new Thread(()->{ try{
             String name=queryName(u);
             if(name.toLowerCase().endsWith(".zip")){ try(InputStream in=getContentResolver().openInputStream(u)){ restoreZip(in); } }
-            else try(InputStream in=getContentResolver().openInputStream(u);
-                      OutputStream o=new FileOutputStream(new File(saveDir,name))){
-                byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
+            else { File dst=new File(saveDir,name); File part=new File(saveDir,name+".part");
+                try{ long total=0;
+                    try(InputStream in=getContentResolver().openInputStream(u);
+                        OutputStream o=new FileOutputStream(part)){
+                        byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0){ total+=n;
+                            if(total>16L*1024*1024)throw new Exception("memory card demasiado grande");
+                            o.write(buf,0,n); } }
+                    if(total==0||!part.renameTo(dst))throw new Exception("memory card vacía o inválida");
+                }catch(Exception ex){ part.delete(); throw ex; } }
             runOnUiThread(()->Toast.makeText(this,"Memory card importada ✓",Toast.LENGTH_LONG).show());
         }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"Error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
     void webdavConfig(){ LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(40,20,40,0);
@@ -447,13 +464,13 @@ public class MainActivity extends Activity {
             String l; while((l=r.readLine())!=null)sb.append(l); }
         org.json.JSONObject j=new org.json.JSONObject(sb.toString());
         String tag=j.optString("tag_name",""); String url=j.optString("html_url","");
-        String cur="v1.2.0";
+        String cur="v1.4.0";
         runOnUiThread(()->{ if(isFinishing()||isDestroyed())return;
             if(!tag.isEmpty()&&newer(tag,cur))
             new AlertDialog.Builder(this).setTitle("🍊 Actualización encontrada")
                 .setMessage("Orange PS1 "+tag+" ya está disponible.")
                 .setPositiveButton("Descargar",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))))
                 .setNegativeButton("Después",null).show();
-            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.2.0)",Toast.LENGTH_LONG).show(); });
+            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.4.0)",Toast.LENGTH_LONG).show(); });
         }catch(Exception e){ if(manual) runOnUiThread(()->Toast.makeText(this,"No se pudo comprobar (sin conexión)",Toast.LENGTH_LONG).show()); } }).start(); }
 }

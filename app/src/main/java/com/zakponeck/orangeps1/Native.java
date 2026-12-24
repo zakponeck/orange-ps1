@@ -7,6 +7,7 @@ public class Native {
     public static native void runFrame();
     public static native int copyFrame(ByteBuffer buffer);
     public static native int sampleRate();
+    public static native int fpsX100();
     public static native int drainAudio(short[] out);
     public static native void setButton(int id, boolean pressed);
     public static native void setButtonPort(int port, int id, boolean pressed);

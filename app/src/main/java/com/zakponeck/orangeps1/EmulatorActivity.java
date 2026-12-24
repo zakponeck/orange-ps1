@@ -21,7 +21,8 @@ public class EmulatorActivity extends Activity {
     final boolean[] guestSlots=new boolean[4];
     java.util.concurrent.ExecutorService guestSender, frameSender;
     Thread emuThread; AudioTrack audio;
-    Bitmap bitmap; ByteBuffer frameBuf;
+    Bitmap bitmap; Bitmap[] bitmaps=new Bitmap[2]; int bmpIdx=0; ByteBuffer frameBuf;
+    long frameTargetNs=16666667L; int ctrlDp=62, stickDp=92;
     ImageView screen; TextView hud;
     SharedPreferences prefs; Vibrator vib;
     int speed=1; long startMs; int frames=0; long fpsMs;
@@ -48,28 +49,42 @@ public class EmulatorActivity extends Activity {
         buildUi(); if(guest) startGuest(); else startEmu();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
-    int ctrl(){ int s=intPref("ctrlsize",0); return s==1?72:(s==2?52:62); }
+    int ctrl(){ return ctrlDp; }
+    void computeCtrl(){ int s=intPref("ctrlsize",0); int want=s==1?72:(s==2?52:62);
+        int wDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
+        int hDp=(int)(getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density);
+        // En vertical estrecho, cruceta+botones (6 botones) deben caber sin encimarse
+        int fit=(wDp-28)/6;
+        ctrlDp=Math.max(42,Math.min(want,fit));
+        stickDp=wDp<hDp?Math.max(64,Math.min(92,wDp/4)):92; }
     boolean boolPref(String k,boolean def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
         return v<0?prefs.getBoolean(k,def):v==1; }
     int intPref(String k,int def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
         return v<0?prefs.getInt(k,def):v; }
 
-    void buildUi(){
+    void buildUi(){ computeCtrl();
         FrameLayout root=new FrameLayout(this); root.setBackgroundColor(Color.BLACK);
         screen=new ImageView(this); screen.setScaleType(ImageView.ScaleType.FIT_CENTER);
         root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
-        filterView=new View(this){ protected void onDraw(Canvas cv){ super.onDraw(cv);
+        filterView=new View(this){ Paint scanPaint, vigPaint; int builtMode=-1,builtW=0,builtH=0;
+            protected void onDraw(Canvas cv){ super.onDraw(cv);
             int mode=prefs.getInt("filter",0); if(mode==0)return;
-            Paint pt=new Paint(); pt.setColor(mode==2?0x55000000:0x33000000);
-            int step=mode==3?3:4;
-            for(int y=0;y<getHeight();y+=step) cv.drawRect(0,y,getWidth(),y+1,pt);
-            if(mode==1||mode==2){ Paint vg=new Paint();
-                vg.setShader(new RadialGradient(getWidth()/2f,getHeight()/2f,
-                    Math.max(getWidth(),getHeight())*0.75f,0x00000000,0x66000000,Shader.TileMode.CLAMP));
-                cv.drawRect(0,0,getWidth(),getHeight(),vg); } } };
+            if(mode!=builtMode||getWidth()!=builtW||getHeight()!=builtH){
+                builtMode=mode; builtW=getWidth(); builtH=getHeight();
+                int step=mode==3?3:4;
+                Bitmap tile=Bitmap.createBitmap(1,step,Bitmap.Config.ARGB_8888);
+                tile.setPixel(0,0,mode==2?0x55000000:0x33000000);
+                scanPaint=new Paint(); scanPaint.setShader(new BitmapShader(tile,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT));
+                vigPaint=null;
+                if(mode==1||mode==2){ vigPaint=new Paint();
+                    vigPaint.setShader(new RadialGradient(getWidth()/2f,getHeight()/2f,
+                        Math.max(getWidth(),getHeight())*0.75f,0x00000000,0x66000000,Shader.TileMode.CLAMP)); } }
+            cv.drawRect(0,0,getWidth(),getHeight(),scanPaint);
+            if(vigPaint!=null) cv.drawRect(0,0,getWidth(),getHeight(),vigPaint); } };
         root.addView(filterView,new FrameLayout.LayoutParams(-1,-1));
         hud=new TextView(this); hud.setTextColor(0xFFFFC24D); hud.setTextSize(13);
         hud.setBackgroundColor(0x66000000); hud.setPadding(14,6,14,6);
+        hud.setSingleLine(true); hud.setEllipsize(android.text.TextUtils.TruncateAt.END); hud.setMaxWidth(dp(300));
         FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL); hp.topMargin=dp(8);
         root.addView(hud,hp);
         Button menu=roundBtn("☰",0xCCFF7A00); menu.setOnClickListener(v->showMenu());
@@ -88,8 +103,9 @@ public class EmulatorActivity extends Activity {
         LinearLayout ss=new LinearLayout(this); ss.addView(holdBtn("SELECT",Native.SELECT)); ss.addView(holdBtn("START",Native.START));
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL); sp.bottomMargin=dp(14); root.addView(ss,sp);
         if(boolPref("sticks",true)){
-            root.addView(stick(0,"L3"),bottomParams(Gravity.LEFT,150,18));
-            root.addView(stick(1,"R3"),bottomParams(Gravity.RIGHT,150,18));
+            int side=ctrlDp*3+18;
+            root.addView(stick(0,"L3"),bottomParams(Gravity.LEFT,side,14));
+            root.addView(stick(1,"R3"),bottomParams(Gravity.RIGHT,side,14));
         }
         setContentView(root);
     }
@@ -130,12 +146,17 @@ public class EmulatorActivity extends Activity {
         t.setGravity(Gravity.CENTER); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0x99443366); g.setStroke(2,0x88FFFFFF); t.setBackground(g);
-        t.setLayoutParams(new FrameLayout.LayoutParams(dp(92),dp(92)));
+        t.setLayoutParams(new FrameLayout.LayoutParams(dp(stickDp),dp(stickDp)));
+        final int l3=index==0?Native.L3:Native.R3;
         t.setOnTouchListener((v,e)->{ float cx=v.getWidth()/2f, cy=v.getHeight()/2f;
             float dx=(e.getX()-cx)/cx, dy=(e.getY()-cy)/cy;
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&Math.abs(dx)<0.3f&&Math.abs(dy)<0.3f){
+                if(guest)sendGuest("B "+l3+" 1"); else Native.setButton(l3,true); buzz(); }
             if(Math.abs(dx)<0.12f)dx=0; if(Math.abs(dy)<0.12f)dy=0;
-            if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL){
-                if(guest)sendGuest("A "+index+" 0 0"); else Native.setAnalog(0,index,0,0); }
+            if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL
+                    ||e.getActionMasked()==MotionEvent.ACTION_POINTER_UP){
+                if(guest){sendGuest("A "+index+" 0 0");sendGuest("B "+l3+" 0");}
+                else {Native.setAnalog(0,index,0,0);Native.setButton(l3,false);} }
             else if(guest)sendGuest("A "+index+" "+(int)(clamp(dx)*32767)+" "+(int)(clamp(dy)*32767));
             else Native.setAnalog(0,index,(int)(clamp(dx)*32767),(int)(clamp(dy)*32767));
             return true; }); return t; }
@@ -167,24 +188,29 @@ public class EmulatorActivity extends Activity {
         int min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
         audio=new AudioTrack(AudioManager.STREAM_MUSIC,rate,AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT,Math.max(min,16384),AudioTrack.MODE_STREAM);
+        int fx=Native.fpsX100(); if(fx>1000&&fx<24000)frameTargetNs=100000000000L/fx;
         audio.play(); running=true; emuStarted=true; startMs=System.currentTimeMillis(); fpsMs=startMs;
         emuThread=new Thread(this::loop); emuThread.start();
-        int nCheats=Cheats.apply(cheatsDir,game.getName());
-        toast("▶ "+game.getName()+(nCheats>0?" · 🎩 "+nCheats+" truco(s)":""));
+        nativeQueue.add(()->{ int n=Cheats.apply(cheatsDir,game.getName());
+            if(n>0)runOnUiThread(()->toast("🎩 "+n+" truco(s) activo(s)")); });
+        toast("▶ "+game.getName());
     }
     void loop(){ short[] abuf=new short[4096];
         while(running){ if(paused){ try{Thread.sleep(80);}catch(Exception e){} continue; }
             long t0=System.nanoTime();
             Runnable act; while((act=nativeQueue.poll())!=null) act.run();
-            if(pendingState!=null){ Native.unserialize(pendingState); pendingState=null; }
+            if(pendingState!=null){ boolean okS=Native.unserialize(pendingState); pendingState=null;
+                if(!okS)runOnUiThread(()->toast("No se pudo cargar ese estado (incompatible o dañado)")); }
             for(int i=0;i<speed;i++) Native.runFrame();
             frameCount++;
-            if(prefs.getBoolean("rewind",true)&&frameCount%120==0){ byte[] st=Native.serialize();
+            if(prefs.getBoolean("rewind",true)&&frameCount%180==0){ byte[] st=Native.serialize();
                 if(st!=null){ synchronized(rewindBuf){ rewindBuf.addLast(st);
-                    while(rewindBuf.size()>12)rewindBuf.removeFirst(); } } }
+                    while(rewindBuf.size()>10)rewindBuf.removeFirst(); } } }
             int wh=Native.copyFrame(frameBuf); int w=wh&0xFFFF,h=(wh>>16)&0xFFFF;
-            if(w>0&&h>0){ if(bitmap==null||bitmap.getWidth()!=w||bitmap.getHeight()!=h)
-                    bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
+            if(w>0&&h>0){ bmpIdx^=1;
+                if(bitmaps[bmpIdx]==null||bitmaps[bmpIdx].getWidth()!=w||bitmaps[bmpIdx].getHeight()!=h)
+                    bitmaps[bmpIdx]=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
+                bitmap=bitmaps[bmpIdx];
                 frameBuf.rewind(); bitmap.copyPixelsFromBuffer(frameBuf);
                 final Bitmap bmp=bitmap; runOnUiThread(()->screen.setImageBitmap(bmp));
                 if(gifFrames!=null&&frameCount%6==0){ gifFrames.add(Bitmap.createScaledBitmap(bmp,320,240,true));
@@ -195,18 +221,20 @@ public class EmulatorActivity extends Activity {
                     if(frameSender==null)frameSender=java.util.concurrent.Executors.newSingleThreadExecutor();
                     if(((java.util.concurrent.ThreadPoolExecutor)frameSender).getQueue().isEmpty())
                         frameSender.execute(()->sendFrameToGuests(snap)); else snap.recycle(); } }
-            int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null) audio.write(abuf,0,n);
+            int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null){ if(speed>1) audio.write(abuf,0,n,AudioTrack.WRITE_NON_BLOCKING); else audio.write(abuf,0,n); }
             frames+=speed; long now=System.currentTimeMillis();
             if(now-fpsMs>=1000){ final int fps=frames; frames=0; fpsMs=now;
                 runOnUiThread(()->hud.setText(fps+" FPS · "+game.getName())); }
-            long elapsedNs=System.nanoTime()-t0; long targetNs=16666667L;
+            long elapsedNs=System.nanoTime()-t0; long targetNs=frameTargetNs;
             if(elapsedNs<targetNs) try{Thread.sleep((targetNs-elapsedNs)/1000000,(int)((targetNs-elapsedNs)%1000000));}catch(Exception e){}
         } }
+    void clearButtons(){ for(int i=0;i<16;i++)Native.setButton(i,false);
+        Native.setAnalog(0,0,0,0); Native.setAnalog(0,1,0,0); }
     void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
 
     void showMenu(){ if(guest){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi")
             .setItems(new String[]{"▶ Seguir","🚪 Salir de la sala"},(d,w)->{ if(w==1)finish(); }).show(); return; }
-        paused=true; menuOpen=true;
+        paused=true; menuOpen=true; clearButtons();
         String[] items={"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
             "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[prefs.getInt("filter",0)],
             "📸 Captura","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
@@ -218,7 +246,7 @@ public class EmulatorActivity extends Activity {
                 .setPositiveButton("Reiniciar",(a,b)->{ nativeQueue.add(()->Native.reset()); paused=false; menuOpen=false; toast("Juego reiniciado"); })
                 .setNegativeButton("Cancelar",(a,b)->{paused=false;menuOpen=false;}).show();
             else if(w==1){ synchronized(rewindBuf){ byte[] st=null;
-                    for(int i=0;i<5&&!rewindBuf.isEmpty();i++) st=rewindBuf.removeLast();
+                    for(int i=0;i<4&&!rewindBuf.isEmpty();i++) st=rewindBuf.removeLast();
                     if(st==null)toast("Sin punto de rebobinado todavía");
                     else { pendingState=st; toast("⏪ Rebobinado"); } } paused=false; menuOpen=false; }
             else if(w==2) stateMenu(true);
@@ -232,7 +260,7 @@ public class EmulatorActivity extends Activity {
             else if(w==8){ capture(); paused=false; menuOpen=false; }
             else if(w==9){ gifFrames=Collections.synchronizedList(new ArrayList<>()); paused=false; menuOpen=false; toast("🎞 Grabando GIF 5 s…"); }
             else if(w==10){ startMp4(); paused=false; menuOpen=false; }
-            else if(w==11){ if(server==null)startRoom(); paused=false; menuOpen=false; }
+            else if(w==11){ if(server==null){startRoom(); paused=false; menuOpen=false;} else roomMenu(); }
             else if(w==12){ paused=false; menuOpen=false; }
             else finish();
         }).setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
@@ -243,12 +271,18 @@ public class EmulatorActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(save?"💾 Guardar estado":"📂 Cargar estado").setItems(items,(d,w)->{
             if(save){ final int slot=w; nativeQueue.add(()->{ byte[] data=Native.serialize();
                 if(data==null){ runOnUiThread(()->toast("Este juego no permite estado ahora")); return; }
-                try(FileOutputStream o=new FileOutputStream(stateFile(slot))){ o.write(data);
-                    runOnUiThread(()->toast("Estado "+(slot+1)+" guardado")); }
-                catch(Exception e){ runOnUiThread(()->toast("Error al guardar")); } }); }
+                File tmpF=new File(statesDir,stateFile(slot).getName()+".part");
+                try{ try(FileOutputStream o=new FileOutputStream(tmpF)){ o.write(data); o.flush(); }
+                    if(!tmpF.renameTo(stateFile(slot)))throw new Exception("rename");
+                    runOnUiThread(()->toast("Estado "+(slot+1)+" guardado"));
+                }catch(Exception e){ tmpF.delete();
+                    runOnUiThread(()->toast("Error al guardar")); } }); }
             else { File f=stateFile(w); if(!f.exists()) toast("Estado vacío");
-                else try{ byte[] data=new byte[(int)f.length()];
-                    try(FileInputStream in=new FileInputStream(f)){ int off=0,n; while((n=in.read(data,off,data.length-off))>0)off+=n; }
+                else try{ if(f.length()<=0||f.length()>64L*1024*1024)throw new Exception("tamaño");
+                    byte[] data=new byte[(int)f.length()];
+                    try(FileInputStream in=new FileInputStream(f)){ int off=0,n;
+                        while(off<data.length&&(n=in.read(data,off,data.length-off))>=0){ if(n==0)break; off+=n; }
+                        if(off<data.length)throw new Exception("lectura corta"); }
                     pendingState=data; toast("Estado "+(w+1)+" cargando…"); }
                      catch(Exception e){ toast("Error al cargar"); } }
             paused=false; menuOpen=false; }).setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
@@ -310,18 +344,33 @@ public class EmulatorActivity extends Activity {
                 while(addrs.hasMoreElements()){ InetAddress a=addrs.nextElement();
                     if(!a.isLoopbackAddress()&&a instanceof Inet4Address)return a.getHostAddress(); } }
         }catch(Exception e){} return "?"; }
-    void startRoom(){ netRun=true;
-        new Thread(()->{ try{ server=new ServerSocket(47831);
+    void roomMenu(){ new AlertDialog.Builder(this).setTitle("👥 Sala WiFi activa")
+            .setMessage("IP para invitados: "+localIp()+"\nInvitados: "+guests.size()+" de 3")
+            .setPositiveButton("Seguir jugando",(d,w)->{paused=false;menuOpen=false;})
+            .setNegativeButton("Cerrar sala",(d,w)->{ closeRoom(); paused=false; menuOpen=false; })
+            .setOnCancelListener(d->{paused=false;menuOpen=false;}).show(); }
+    void closeRoom(){ ServerSocket s=server; server=null; netRun=false;
+        try{ if(s!=null)s.close(); }catch(Exception e){}
+        for(Socket g:new ArrayList<>(guests)) try{g.close();}catch(Exception e){}
+        guests.clear(); synchronized(guestSlots){ for(int i=0;i<4;i++)guestSlots[i]=false; }
+        for(int p=1;p<4;p++){ for(int i=0;i<16;i++)Native.setButtonPort(p,i,false);
+            Native.setAnalog(p,0,0,0); Native.setAnalog(p,1,0,0); }
+        toast("Sala cerrada"); }
+    void startRoom(){ if(server!=null)return;
+        try{ server=new ServerSocket(47831); }catch(Exception e){ toast("Sala error: "+e.getMessage()); return; }
+        netRun=true;
+        final ServerSocket srv=server;
+        new Thread(()->{ try{
                 runOnUiThread(()->new AlertDialog.Builder(this).setTitle("👥 Sala WiFi creada")
                     .setMessage("En el otro teléfono: Orange PS1 → ☰ → Unirse a sala WiFi → IP:\n\n"+localIp()
                         +"\n\nHasta 3 invitados (jugadores 2-4), misma WiFi. Tú eres jugador 1.")
                     .setPositiveButton("Entendido",null).show());
-                while(netRun){ Socket g=server.accept(); g.setTcpNoDelay(true);
+                while(netRun&&server==srv){ Socket g=srv.accept(); g.setTcpNoDelay(true);
                     int found=-1; synchronized(guestSlots){ for(int i=1;i<4;i++) if(!guestSlots[i]){found=i;break;}
                         if(found>0)guestSlots[found]=true; }
                     if(found<0){ g.close(); continue; }
                     guests.add(g); final int port=found; // 1..3 fijo
-                    Native.setControllerDevice(port,Native.DEV_DUALSHOCK);
+                    nativeQueue.add(()->Native.setControllerDevice(port,Native.DEV_DUALSHOCK));
                     runOnUiThread(()->toast("👥 Jugador "+(port+1)+" conectado"));
                     new Thread(()->guestReader(g,port)).start(); }
             }catch(Exception e){ if(netRun)runOnUiThread(()->toast("Sala error: "+e.getMessage())); } }).start(); }
@@ -336,7 +385,7 @@ public class EmulatorActivity extends Activity {
         for(int i=0;i<16;i++)Native.setButtonPort(port,i,false);
         Native.setAnalog(port,0,0,0); Native.setAnalog(port,1,0,0);
         try{g.close();}catch(Exception e){}
-        runOnUiThread(()->toast("👥 Jugador "+(port+1)+" salió")); }
+        if(netRun)runOnUiThread(()->toast("👥 Jugador "+(port+1)+" salió")); }
     void sendFrameToGuests(Bitmap bmp){ try{ Bitmap small=Bitmap.createScaledBitmap(bmp,480,360,true);
             ByteArrayOutputStream bos=new ByteArrayOutputStream();
             small.compress(Bitmap.CompressFormat.JPEG,55,bos); byte[] data=bos.toByteArray();
@@ -394,12 +443,16 @@ public class EmulatorActivity extends Activity {
         default:return -1; } }
     public boolean onGenericMotionEvent(MotionEvent e){
         if((e.getSource()&InputDevice.SOURCE_JOYSTICK)!=0){
-            Native.setAnalog(0,0,(int)(e.getAxisValue(MotionEvent.AXIS_X)*32767),(int)(e.getAxisValue(MotionEvent.AXIS_Y)*32767));
-            Native.setAnalog(0,1,(int)(e.getAxisValue(MotionEvent.AXIS_Z)*32767),(int)(e.getAxisValue(MotionEvent.AXIS_RZ)*32767));
+            Native.setAnalog(0,0,dz(e.getAxisValue(MotionEvent.AXIS_X)),dz(e.getAxisValue(MotionEvent.AXIS_Y)));
+            Native.setAnalog(0,1,dz(e.getAxisValue(MotionEvent.AXIS_Z)),dz(e.getAxisValue(MotionEvent.AXIS_RZ)));
             return true; } return super.onGenericMotionEvent(e); }
 
-    protected void onPause(){ super.onPause(); if(!guest)paused=true; }
-    protected void onResume(){ super.onResume(); if(running&&!menuOpen)paused=false; }
+    int dz(float v){ float a=Math.abs(v); if(a<0.15f)return 0;
+        float s=(a-0.15f)/0.85f; return (int)((v<0?-s:s)*32767); }
+    protected void onPause(){ super.onPause(); if(!guest){paused=true; clearButtons();
+            if(audio!=null)try{audio.pause();audio.flush();}catch(Exception e){}} }
+    protected void onResume(){ super.onResume(); if(running&&!menuOpen){paused=false;
+            if(audio!=null)try{audio.play();}catch(Exception e){}} }
     protected void onDestroy(){ running=false; netRun=false;
         try{ if(server!=null)server.close(); }catch(Exception e){}
         for(Socket g:guests) try{g.close();}catch(Exception e){}
