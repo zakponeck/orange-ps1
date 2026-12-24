@@ -5,6 +5,11 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.8.0
+- **⚡ Rendimiento ligero tipo ePSXe (activado por defecto, Ajustes):** 1x sin 2x ni filtros CRT, dithering apagado, frameskip automático real, GPU y SPU en hilo, reverb apagado e interpolación simple, CD read-ahead mayor y rebobinado cada 10 s para evitar tirones. Perfil por juego «Ligero tipo ePSXe» lo fuerza; Equilibrado/Calidad lo apagan en ese juego.
+- **Frameskip auto corregido de raíz:** el puente ahora implementa el callback de estado del buffer de audio de libretro con la ocupación real de AudioTrack; antes el núcleo nunca recibía ese dato y el frameskip automático no saltaba frames.
+- Audio por bloques en el puente nativo (antes muestra por muestra). Honesto: sigue sin PGXP/Vulkan/upscaling tipo DuckStation; la prioridad es fluidez tipo ePSXe, no gráficos.
+
 ## v1.7.0
 - **🏅 RetroAchievements (perfil):** en Logros y Ajustes, vincula tu usuario + API key (solo en tu teléfono, sin contraseña) y consulta puntos hardcore/softcore; botón para abrir retroachievements.org. Honesto: sin rcheevos en PCSX ReARMed no hay desbloqueo oficial dentro del juego.
 - **🎨 3 temas nuevos:** Negro OLED, Rojo y Cian (8 en total).

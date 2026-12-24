@@ -27,6 +27,7 @@ public class EmulatorActivity extends Activity {
     ImageView screen; TextView hud;
     SharedPreferences prefs; Vibrator vib;
     int speed=1; long startMs; int frames=0; long fpsMs;
+    long audioWrittenFrames=0; int audioCapFrames=4096; boolean perfLight=false;
     static final int REQ_DISC=20;
     File cheatsDir; boolean guest=false; String guestIp=null;
     final ArrayDeque<byte[]> rewindBuf=new ArrayDeque<>();
@@ -78,7 +79,7 @@ public class EmulatorActivity extends Activity {
         root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
         filterView=new View(this){ Paint scanPaint, vigPaint; int builtMode=-1,builtW=0,builtH=0;
             protected void onDraw(Canvas cv){ super.onDraw(cv);
-            int mode=guest?prefs.getInt("filter",0):intPref("filter",0); if(mode==0)return;
+            int mode=guest?prefs.getInt("filter",0):(perfLight()?0:intPref("filter",0)); if(mode==0)return;
             if(mode!=builtMode||getWidth()!=builtW||getHeight()!=builtH){
                 builtMode=mode; builtW=getWidth(); builtH=getHeight();
                 int step=mode==3?3:4;
@@ -200,11 +201,27 @@ public class EmulatorActivity extends Activity {
             return true; }); return t; }
     float clamp(float v){ return Math.max(-1,Math.min(1,v)); }
 
+    // Rendimiento ligero tipo ePSXe: 1x sin 2x/filtros, frameskip auto real,
+    // GPU/SPU en hilo, audio ligero. Perfil por juego 2 manda; si no, el
+    // ajuste global (activado por defecto). Calidad/Equilibrado lo apagan.
+    boolean perfLight(){ int p=prefs.getInt("profile_"+game.getName(),0);
+        return p==2 || (p==0 && prefs.getBoolean("perf_epsxe",true)); }
     void applyOptions(){
+        perfLight=perfLight();
         Native.setCoreOption("pcsx_rearmed_bios","auto");
-        Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",boolPref("enhance",false)?"enabled":"disabled");
-        Native.setCoreOption("pcsx_rearmed_dithering",boolPref("dither",true)?"enabled":"disabled");
-        Native.setCoreOption("pcsx_rearmed_frameskip_type",boolPref("frameskip",false)?"auto":"disabled");
+        Native.setCoreOption("pcsx_rearmed_drc","enabled");
+        Native.setCoreOption("pcsx_rearmed_psxclock","auto");
+        Native.setCoreOption("pcsx_rearmed_cd_readahead",perfLight?"32":"12");
+        Native.setCoreOption("pcsx_rearmed_gpu_thread_rendering","auto");
+        Native.setCoreOption("pcsx_rearmed_spu_thread",perfLight?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_spu_reverb",perfLight?"disabled":"enabled");
+        Native.setCoreOption("pcsx_rearmed_spu_interpolation",perfLight?"simple":"gaussian");
+        Native.setCoreOption("pcsx_rearmed_scale_hires",perfLight?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",(!perfLight&&boolPref("enhance",false))?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_dithering",(!perfLight&&boolPref("dither",true))?"enabled":"disabled");
+        boolean fs=perfLight||boolPref("frameskip",false);
+        Native.setCoreOption("pcsx_rearmed_frameskip_type",fs?"auto_threshold":"disabled");
+        Native.setCoreOption("pcsx_rearmed_frameskip_threshold","33");
         Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"ports 1 and 2":"disabled");
         int region=prefs.getInt("region",0);
         Native.setCoreOption("pcsx_rearmed_region",region==1?"ntsc":(region==2?"pal":"auto"));
@@ -236,6 +253,7 @@ public class EmulatorActivity extends Activity {
         audio=new AudioTrack(AudioManager.STREAM_MUSIC,rate,AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT,Math.max(min,16384),AudioTrack.MODE_STREAM);
         int fx=Native.fpsX100(); if(fx>1000&&fx<24000)frameTargetNs=100000000000L/fx;
+        try{ audioCapFrames=Math.max(512,audio.getBufferSizeInFrames()); }catch(Exception ex){}
         audio.play(); running=true; emuStarted=true; startMs=System.currentTimeMillis(); fpsMs=startMs;
         emuThread=new Thread(this::loop); emuThread.start();
         nativeQueue.add(()->{ int n=Cheats.apply(cheatsDir,game.getName());
@@ -248,9 +266,14 @@ public class EmulatorActivity extends Activity {
             Runnable act; while((act=nativeQueue.poll())!=null) act.run();
             if(pendingState!=null){ boolean okS=Native.unserialize(pendingState); pendingState=null;
                 if(!okS)runOnUiThread(()->toast("No se pudo cargar ese estado (incompatible o dañado)")); }
+            if(audio!=null&&speed==1){ long head=audio.getPlaybackHeadPosition()&0xFFFFFFFFL;
+                long buffered=audioWrittenFrames-head; if(buffered<0)buffered=0; if(buffered>audioCapFrames)buffered=audioCapFrames;
+                int occ=(int)(buffered*100/Math.max(1,audioCapFrames));
+                Native.setAudioOccupancy(occ,occ<15); }
+            else Native.setAudioOccupancy(100,false);
             for(int i=0;i<speed;i++) Native.runFrame();
             frameCount++;
-            if(prefs.getBoolean("rewind",true)&&frameCount%180==0){ byte[] st=Native.serialize();
+            if(prefs.getBoolean("rewind",true)&&frameCount%(perfLight?600:180)==0){ byte[] st=Native.serialize();
                 if(st!=null){ synchronized(rewindBuf){ rewindBuf.addLast(st);
                     while(rewindBuf.size()>10)rewindBuf.removeFirst(); } } }
             int wh=Native.copyFrame(frameBuf); int w=wh&0xFFFF,h=(wh>>16)&0xFFFF;
@@ -268,7 +291,7 @@ public class EmulatorActivity extends Activity {
                     if(frameSender==null)frameSender=java.util.concurrent.Executors.newSingleThreadExecutor();
                     if(((java.util.concurrent.ThreadPoolExecutor)frameSender).getQueue().isEmpty())
                         frameSender.execute(()->sendFrameToGuests(snap)); else snap.recycle(); } }
-            int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null){ if(speed>1) audio.write(abuf,0,n,AudioTrack.WRITE_NON_BLOCKING); else audio.write(abuf,0,n); }
+            int n; while((n=Native.drainAudio(abuf))>0) if(audio!=null){ int aw=speed>1?audio.write(abuf,0,n,AudioTrack.WRITE_NON_BLOCKING):audio.write(abuf,0,n); if(aw>0)audioWrittenFrames+=aw/2; }
             frames+=speed; long now=System.currentTimeMillis();
             if(now-fpsMs>=1000){ final int fps=frames; frames=0; fpsMs=now;
                 runOnUiThread(()->hud.setText(fps+" FPS · "+game.getName())); }
@@ -295,7 +318,7 @@ public class EmulatorActivity extends Activity {
                 .setPositiveButton("Reiniciar",(a,b)->{ nativeQueue.add(()->Native.reset()); menuOpen=false; syncPause(); toast("Juego reiniciado"); })
                 .setNegativeButton("Cancelar",(a,b)->{menuOpen=false; syncPause();}).show();
             else if(w==1){ synchronized(rewindBuf){ byte[] st=null;
-                    for(int i=0;i<4&&!rewindBuf.isEmpty();i++) st=rewindBuf.removeLast();
+                    for(int i=0;i<(perfLight?1:4)&&!rewindBuf.isEmpty();i++) st=rewindBuf.removeLast();
                     if(st==null)toast("Sin punto de rebobinado todavía");
                     else { pendingState=st; toast("⏪ Rebobinado"); } } menuOpen=false; syncPause(); }
             else if(w==2) stateMenu(true);

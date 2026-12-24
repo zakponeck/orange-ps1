@@ -262,7 +262,8 @@ public class MainActivity extends Activity {
         startActivity(i); }
 
     void settings(){ content.addView(tv("⚙️ Ajustes",24,TXT,true)); spacer(10);
-        toggle("Mejora de resolución 2x (NEON)", "enhance", false, "Más nítido; si baja FPS, apágalo.");
+        toggle("⚡ Rendimiento ligero tipo ePSXe", "perf_epsxe", true, "1x sin 2x ni filtros, frameskip auto real, GPU/SPU en hilo y audio ligero. Apágalo para calidad; el perfil por juego manda.");
+        toggle("Mejora de resolución 2x (NEON)", "enhance", false, "Más nítido; si baja FPS, apágalo. No aplica con rendimiento ligero.");
         toggle("Dithering", "dither", true, "Tramado clásico PS1.");
         toggle("Saltar frames automático", "frameskip", false, "Ayuda en juegos pesados.");
         toggle("Vibración al tocar botones", "vibrate", true, "");
@@ -305,7 +306,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.7.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP de un archivo se leen en sitio desde tu carpeta, sin duplicar. El núcleo PCSX no lee ZIP directo: un ZIP importado se descomprime; CUE/M3U se importan con sus hermanos.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.8.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP de un archivo se leen en sitio desde tu carpeta, sin duplicar. El núcleo PCSX no lee ZIP directo: un ZIP importado se descomprime; CUE/M3U se importan con sus hermanos.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -502,7 +503,7 @@ public class MainActivity extends Activity {
     void perGameMenu(File f){ String g=f.getName();
         String[] labels={"Mejora 2x","Saltar frames","Sticks visibles","Tamaño controles","Mando","Filtro pantalla"};
         String[] keys={"enhance","frameskip","sticks","ctrlsize","pad","filter"};
-        String[] profiles={"Global (sin perfil)","Equilibrado C75","Rendimiento C75","Calidad (2x + CRT)"};
+        String[] profiles={"Global (sin perfil)","Equilibrado C75","Ligero tipo ePSXe","Calidad (2x + CRT)"};
         String[] items=new String[labels.length+1];
         items[0]="⚡ Perfil: "+profiles[Math.min(prefs.getInt("profile_"+g,0),3)];
         for(int i=0;i<labels.length;i++){ int v=prefs.getInt("pg_"+keys[i]+"_"+g,-1);
@@ -512,7 +513,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("🎛 Ajustes · "+pretty(f)).setItems(items,(d,w)->{
             if(w==0){ new AlertDialog.Builder(this).setTitle("⚡ Perfil para este juego")
                 .setItems(new String[]{"Global (sin perfil)","Equilibrado C75: sin 2x, sin saltar frames",
-                    "Rendimiento C75: sin 2x, saltar frames auto","Calidad: 2x + CRT suave (puede bajar FPS)"},
+                    "Ligero tipo ePSXe: 1x, frameskip auto, audio ligero, sin filtros","Calidad: 2x + CRT suave (puede bajar FPS)"},
                     (a,b)->{ applyProfile(f,b); perGameMenu(f); }).show(); return; }
             int k=w-1; int v=prefs.getInt("pg_"+keys[k]+"_"+g,-1); int max=k<3?1:(k==5?3:2);
             v++; if(v>max)v=-1; prefs.edit().putInt("pg_"+keys[k]+"_"+g,v).apply(); perGameMenu(f); })

@@ -24,6 +24,7 @@ struct retro_variable { const char* key; const char* value; };
 #define ENV_GET_LANGUAGE 39
 #define ENV_GET_INPUT_BITMASKS (51 | 0x10000)
 #define ENV_GET_CORE_OPTIONS_VERSION 53
+#define ENV_SET_AUDIO_BUFFER_STATUS_CALLBACK 62
 
 typedef bool (*env_t)(unsigned, void*);
 typedef void (*video_t)(const void*, unsigned, unsigned, size_t);
@@ -57,7 +58,11 @@ static volatile int analog_state[4][2][2]; // [puerto][stick][eje] -32768..32767
 static volatile int mouse_delta[4][2]; static volatile int mouse_btn[4][2];
 static volatile int gun_pos[4][2]; static volatile int gun_trigger[4];
 static char system_dir[1024] = "", save_dir[1024] = "";
-static char opt_keys[16][128]; static char opt_vals[16][128]; static int opt_count = 0;
+static char opt_keys[32][128]; static char opt_vals[32][128]; static int opt_count = 0;
+// Estado del buffer de audio para el frameskip auto del nucleo (sin esto nunca saltaba frames)
+typedef void (*audio_status_t)(bool, unsigned, bool);
+static audio_status_t audio_status_cb = NULL;
+static volatile int audio_occupancy = 100; static volatile int audio_underrun = 0;
 static double sample_rate = 48000;
 static double core_fps = 59.94;
 
@@ -85,6 +90,9 @@ static bool env_cb(unsigned cmd, void* data) {
         case ENV_GET_INPUT_BITMASKS: return true;
         case ENV_GET_CORE_OPTIONS_VERSION: *(unsigned*)data = 0; return true;
         case ENV_GET_LANGUAGE: *(unsigned*)data = 0; return true;
+        case ENV_SET_AUDIO_BUFFER_STATUS_CALLBACK: {
+            struct { audio_status_t callback; }* cb = data;
+            audio_status_cb = cb ? cb->callback : NULL; return true; }
         default: return false;
     }
 }
@@ -125,13 +133,15 @@ static void audio_push(int16_t l, int16_t r) {
 }
 static void audio_cb(int16_t l, int16_t r) { audio_push(l, r); }
 static size_t audio_batch_cb(const int16_t* data, size_t frames) {
+    // Copia por bloques (antes muestra por muestra con modulo: costo por frame)
     pthread_mutex_lock(&audio_lock);
-    for (size_t i = 0; i < frames; i++) {
-        size_t next = (audio_head + 2) % AUDIO_CAP;
-        if (next == audio_tail) break;
-        audio_buf[audio_head] = data[i * 2]; audio_buf[audio_head + 1] = data[i * 2 + 1];
-        audio_head = next;
-    }
+    size_t used = (audio_head + AUDIO_CAP - audio_tail) % AUDIO_CAP;
+    size_t free_ = AUDIO_CAP - 2 - used;
+    size_t n = frames * 2; if (n > free_) n = free_ & ~(size_t)1;
+    size_t first = AUDIO_CAP - audio_head; if (first > n) first = n;
+    memcpy(audio_buf + audio_head, data, first * sizeof(int16_t));
+    if (n > first) memcpy(audio_buf, data + first, (n - first) * sizeof(int16_t));
+    audio_head = (audio_head + n) % AUDIO_CAP;
     pthread_mutex_unlock(&audio_lock);
     return frames;
 }
@@ -199,7 +209,13 @@ JNIEXPORT jboolean JNICALL Java_com_zakponeck_orangeps1_Native_loadGame(JNIEnv* 
     }
     return ok ? JNI_TRUE : JNI_FALSE;
 }
-JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_runFrame(JNIEnv* env, jclass cls) { (void)env; (void)cls; if (handle) R.run(); }
+JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_setAudioOccupancy(JNIEnv* env, jclass cls, jint percent, jboolean underrun) {
+    (void)env; (void)cls;
+    audio_occupancy = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
+    audio_underrun = underrun ? 1 : 0;
+}
+JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_runFrame(JNIEnv* env, jclass cls) { (void)env; (void)cls;
+    if (handle) { if (audio_status_cb) audio_status_cb(true, (unsigned)audio_occupancy, audio_underrun != 0); R.run(); } }
 JNIEXPORT jint JNICALL Java_com_zakponeck_orangeps1_Native_copyFrame(JNIEnv* env, jclass cls, jobject buf) {
     (void)cls;
     void* dst = (*env)->GetDirectBufferAddress(env, buf);
@@ -293,7 +309,7 @@ JNIEXPORT void JNICALL Java_com_zakponeck_orangeps1_Native_setCoreOption(JNIEnv*
     const char* vs = (*env)->GetStringUTFChars(env, v, NULL);
     int slot = -1;
     for (int i = 0; i < opt_count; i++) if (!strcmp(opt_keys[i], ks)) slot = i;
-    if (slot < 0 && opt_count < 16) slot = opt_count++;
+    if (slot < 0 && opt_count < 32) slot = opt_count++;
     if (slot >= 0) { snprintf(opt_keys[slot],128,"%s",ks); snprintf(opt_vals[slot],128,"%s",vs); }
     (*env)->ReleaseStringUTFChars(env, k, ks); (*env)->ReleaseStringUTFChars(env, v, vs);
 }
