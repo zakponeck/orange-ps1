@@ -15,6 +15,14 @@ fi
 echo "PCSX ReARMed $(git -C "$WORK/pcsx" rev-parse HEAD)"
 cp "$WORK/pcsx/COPYING" app/src/main/assets/LICENSE-PCSX-ReARMed.txt
 
+# REUSE_LIBS=1: reutiliza libpcsx/liborange ya compiladas en .build/apk/lib
+if [ "${REUSE_LIBS:-}" = "1" ]; then
+  for ABI in $ABIS; do
+    [ -f "$WORK/apk/lib/$ABI/libpcsx.so" ] && [ -f "$WORK/apk/lib/$ABI/liborange.so" ] || {
+      echo "REUSE_LIBS=1 pero faltan librerías de $ABI en $WORK/apk/lib"; exit 1; }
+  done
+  echo "Reutilizando libpcsx/liborange existentes (sin recompilar PCSX)"
+else
 rm -rf "$WORK/apk"; mkdir -p "$WORK/apk/lib"
 for ABI in $ABIS; do
   echo "=== PCSX ReARMed $ABI ==="
@@ -38,6 +46,7 @@ for ABI in $ABIS; do
     "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$so" || true
   done
 done
+fi
 
 BT="$ANDROID_HOME/build-tools/35.0.0"; PLATFORM="$ANDROID_HOME/platforms/android-35/android.jar"
 rm -rf "$WORK/classes" "$WORK/gen"; mkdir -p "$WORK/classes"

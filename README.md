@@ -5,6 +5,12 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.6.0
+- **📂 Añadir sin copiar (archivo o carpeta):** ISO/BIN/CHD/PBP/IMG/MDF/CBN/EXE se quedan donde están y se leen en sitio por el permiso de Android; ya no se duplica el juego ni pesa doble. Quitarlo de la biblioteca no borra tu archivo. Memory card, estados, portadas y trucos siguen igual (por nombre de juego). Cambiar disco también va sin copiar.
+- **Límite honesto del ZIP:** el núcleo PCSX ReARMed no lee ZIP directo como ePSXe (sus formatos son bin/cue/img/mdf/pbp/toc/cbn/m3u/chd/iso/exe), así que un ZIP elegido en ➕ Importar juego se descomprime atómicamente en la biblioteca. CUE/M3U/TOC necesitan sus archivos hermanos: se importan copiando junto a ellos.
+- Botones multitáctil por puntero (deslizar fuera suelta, volver a entrar pulsa; levantar un dedo no suelta si otro sigue) y sticks que solo siguen su dedo.
+- Pausa única menú/segundo plano: el audio se pausa y se reanuda de verdad (antes, menú abierto → inicio → volver → seguir jugando dejaba el juego mudo).
+
 ## Qué trae
 - Biblioteca con barra lateral compacta, búsqueda, favoritos, Continuar y tiempo jugado
 - Importar juegos propios: ISO, BIN/CUE, CHD, PBP, IMG, M3U multidisco
