@@ -110,8 +110,10 @@ public class EmulatorActivity extends Activity {
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL); sp.bottomMargin=dp(14); root.addView(ss,sp);
         if(boolPref("sticks",true)){
             int side=ctrlDp*3+18;
-            root.addView(stick(0,"L3"),bottomParams(Gravity.LEFT,side,14));
-            root.addView(stick(1,"R3"),bottomParams(Gravity.RIGHT,side,14));
+            FrameLayout.LayoutParams s1=bottomParams(Gravity.LEFT,side,14); s1.width=dp(stickDp); s1.height=dp(stickDp);
+            root.addView(stick(0,"L3"),s1);
+            FrameLayout.LayoutParams s2=bottomParams(Gravity.RIGHT,side,14); s2.width=dp(stickDp); s2.height=dp(stickDp);
+            root.addView(stick(1,"R3"),s2);
         }
         setContentView(root);
     }
@@ -127,11 +129,14 @@ public class EmulatorActivity extends Activity {
         b.setContentDescription("Botón "+s);
         int w=s.length()>2?dp(74):dp(ctrl()); int h=s.length()>2?dp(40):dp(ctrl());
         b.setLayoutParams(new LinearLayout.LayoutParams(w,h));
-        b.setOnTouchListener((v,e)->{ if(e.getAction()==MotionEvent.ACTION_DOWN){
+        b.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
+            if(act==MotionEvent.ACTION_DOWN||act==MotionEvent.ACTION_POINTER_DOWN){
+                v.setAlpha(0.55f);
                 if(guest)sendGuest("B "+id+" 1"); else Native.setButton(id,true); buzz(); }
-            else if(e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL
-                    ||e.getActionMasked()==MotionEvent.ACTION_POINTER_UP
-                    ||(e.getAction()==MotionEvent.ACTION_MOVE&&(e.getX()<0||e.getY()<0||e.getX()>v.getWidth()||e.getY()>v.getHeight()))){
+            else if(act==MotionEvent.ACTION_UP||act==MotionEvent.ACTION_CANCEL
+                    ||act==MotionEvent.ACTION_POINTER_UP
+                    ||(act==MotionEvent.ACTION_MOVE&&(e.getX()<0||e.getY()<0||e.getX()>v.getWidth()||e.getY()>v.getHeight()))){
+                v.setAlpha(1f);
                 if(guest)sendGuest("B "+id+" 0"); else Native.setButton(id,false); }
             return true; }); return b; }
     void buzz(){ if(prefs.getBoolean("vibrate",true)&&vib!=null) vib.vibrate(18); }
@@ -174,7 +179,7 @@ public class EmulatorActivity extends Activity {
         Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",boolPref("enhance",false)?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_dithering",boolPref("dither",true)?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_frameskip_type",boolPref("frameskip",false)?"auto":"disabled");
-        Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"enabled":"disabled");
+        Native.setCoreOption("pcsx_rearmed_multitap",prefs.getBoolean("multitap",false)?"ports 1 and 2":"disabled");
         int region=prefs.getInt("region",0);
         Native.setCoreOption("pcsx_rearmed_region",region==1?"ntsc":(region==2?"pal":"auto"));
         Native.setCoreOption("pcsx_rearmed_memcard1","shared");

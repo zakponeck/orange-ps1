@@ -22,6 +22,7 @@ struct retro_variable { const char* key; const char* value; };
 #define ENV_GET_CORE_ASSETS_DIRECTORY 30
 #define ENV_GET_SAVE_DIRECTORY 31
 #define ENV_GET_LANGUAGE 39
+#define ENV_GET_INPUT_BITMASKS (51 | 0x10000)
 #define ENV_GET_CORE_OPTIONS_VERSION 53
 
 typedef bool (*env_t)(unsigned, void*);
@@ -81,6 +82,7 @@ static bool env_cb(unsigned cmd, void* data) {
             v->value = NULL; return false; }
         case ENV_GET_VARIABLE_UPDATE: *(bool*)data = false; return true;
         case ENV_GET_CAN_DUPE: *(bool*)data = true; return true;
+        case ENV_GET_INPUT_BITMASKS: return true;
         case ENV_GET_CORE_OPTIONS_VERSION: *(unsigned*)data = 0; return true;
         case ENV_GET_LANGUAGE: *(unsigned*)data = 0; return true;
         default: return false;
@@ -136,7 +138,8 @@ static size_t audio_batch_cb(const int16_t* data, size_t frames) {
 static void poll_cb(void) {}
 static int16_t state_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port > 3) return 0;
-    if (device == 1) return id < 16 && buttons[port][id] ? 1 : 0; // JOYPAD
+    if (device == 1) { if (id == 256) { int m=0; for(int i=0;i<16;i++) if(buttons[port][i]) m|=1<<i; return (int16_t)m; }
+        return id < 16 && buttons[port][id] ? 1 : 0; } // JOYPAD + MASK
     if (device == 5) { // ANALOG: index 0/1 stick, id 0=X 1=Y (volante = stick izq X)
         if (index > 1 || id > 1) return 0;
         return (int16_t)analog_state[port][index][id]; }
@@ -187,7 +190,7 @@ JNIEXPORT jboolean JNICALL Java_com_zakponeck_orangeps1_Native_loadGame(JNIEnv* 
     bool ok = R.load_game(&info);
     (*env)->ReleaseStringUTFChars(env, path, p);
     if (ok) {
-        for (unsigned i=0;i<4;i++) R.set_controller_port_device(i, 261); /* DualShock */
+        for (unsigned i=0;i<4;i++) R.set_controller_port_device(i, 517); /* DualShock = SUBCLASS(ANALOG,1); 261 era analog joystick */
         struct retro_system_av_info av; memset(&av, 0, sizeof(av));
         R.get_system_av_info(&av);
         if (av.timing.sample_rate > 8000) sample_rate = av.timing.sample_rate;

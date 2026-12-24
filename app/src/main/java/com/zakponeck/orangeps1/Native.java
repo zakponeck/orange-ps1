@@ -27,5 +27,5 @@ public class Native {
     // Libretro joypad ids; en PS1: B=Cruz, A=Circulo, Y=Cuadrado, X=Triangulo
     public static final int CRUZ=0,CUADRADO=1,SELECT=2,START=3,UP=4,DOWN=5,LEFT=6,RIGHT=7,
         CIRCULO=8,TRIANGULO=9,L1=10,R1=11,L2=12,R2=13,L3=14,R3=15;
-    public static final int DEV_STANDARD=1,DEV_DUALSHOCK=261,DEV_ANALOG=5;
+    public static final int DEV_STANDARD=1,DEV_DUALSHOCK=517,DEV_ANALOG=261;
 }
