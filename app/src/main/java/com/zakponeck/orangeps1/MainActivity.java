@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
         set.removeIf(r->r.split("\n",3).length>1&&r.split("\n",3)[1].equals(e.uri));
         prefs.edit().putStringSet("ext_games",set).apply(); }
     void addNoCopyDialog(){ new AlertDialog.Builder(this).setTitle("📂 Añadir sin copiar")
-        .setMessage("El juego se queda en tu carpeta y Orange lo lee en sitio: no se duplica ni pesa doble. Sirve con ISO, BIN, CHD, PBP, IMG, MDF, CBN, EXE y ZIP. ZIP sin duplicar: la biblioteca guarda solo una referencia a tu ZIP original; al jugar se descomprime unicamente ese juego a la cache temporal y se borra al salir (como My Boy/DraStic). Ya no se guarda descomprimido en datos. CUE/M3U sueltos necesitan sus hermanos: importalos copiando o metelos en un ZIP.")
+        .setMessage("El juego se queda en tu carpeta y Orange lo lee en sitio: no se duplica ni pesa doble. Sirve con ISO, BIN, CHD, PBP, IMG, MDF, CBN, EXE y ZIP. ZIP sin duplicar: la biblioteca guarda solo una referencia a tu ZIP original; al jugar se descomprime unicamente ese juego a la cache temporal y se borra al salir (como My Boy/DraStic). Ya no se guarda descomprimido en datos. CUE multitrack: elige la carpeta descomprimida (CUE + Track BIN) o selecciona CUE y todos sus BIN a la vez; un CUE solo no abre. M3U suelto necesita sus hermanos.")
         .setItems(new String[]{"📄 Elegir archivo(s) sin copiar","🗂 Elegir carpeta sin copiar"},(d,w)->{
             if(w==0){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
@@ -297,7 +297,27 @@ public class MainActivity extends Activity {
                     if(e.external())removeExternal(e); else f.delete(); refresh(); })
                 .setNegativeButton("Cancelar",null).show();
             else Toast.makeText(this,e.external()?"Sin copiar · "+e.uri:f.getAbsolutePath(),Toast.LENGTH_LONG).show(); }).show(); }
-    void play(Entry e){ Intent i=new Intent(this,EmulatorActivity.class);
+    List<String> missingLocalCueRefs(File cue){
+        try{ String txt=new String(java.nio.file.Files.readAllBytes(cue.toPath()),"UTF-8");
+            Set<String> have=new HashSet<>(); File[] fs=gamesDir.listFiles();
+            if(fs!=null)for(File f:fs)have.add(f.getName().toLowerCase(Locale.ROOT));
+            return CueMap.missing(txt,have); }catch(Exception ex){ return new ArrayList<>(); } }
+    void pickFolderNoCopy(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i,40); }
+    void play(Entry e){
+        // CUE importado solo (sin sus Track BIN): el nucleo lo rechaza.
+        // Reparacion guiada en vez de error generico: elegir la carpeta
+        // descomprimida sin copiar enlaza CUE + todas las pistas CD.
+        if(!e.external()&&e.file!=null&&e.name.toLowerCase(Locale.ROOT).endsWith(".cue")){
+            List<String> miss=missingLocalCueRefs(e.file);
+            if(!miss.isEmpty()){ new AlertDialog.Builder(this)
+                .setTitle("🎵 Faltan las pistas de este CUE")
+                .setMessage(e.name+" referencia "+miss.size()+" archivo(s) BIN que no estan junto a el (ej. "+miss.get(0)+"). Un CUE solo no trae el juego ni la musica: necesita su Track 01 y las pistas de audio hermanas.\n\nRecomendado sin duplicar: descomprime el 7z/ZIP en una carpeta y elige esa carpeta; Orange enlaza el CUE con todas sus pistas y suena menu/historia. O importa copiando el CUE junto con TODOS sus BIN a la vez.")
+                .setPositiveButton("🗂 Elegir carpeta sin copiar",(d,w)->pickFolderNoCopy())
+                .setNeutralButton("➕ Importar CUE + BIN copiando",(d,w)->pickGames())
+                .setNegativeButton("Cancelar",null).show(); return; } }
+        Intent i=new Intent(this,EmulatorActivity.class);
         if(e.external()){ prefs.edit().putString("lastGame","ext:"+e.uri+"\n"+e.name).apply();
             i.putExtra("game",e.name); i.putExtra("gameUri",e.uri); }
         else { prefs.edit().putString("lastGame",e.file.getAbsolutePath()).apply();
@@ -355,7 +375,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.12.2\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.12.3\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -398,6 +418,15 @@ public class MainActivity extends Activity {
             Toast.makeText(this,"Escaneando carpeta sin copiar…",Toast.LENGTH_SHORT).show();
             new Thread(()->{ int[] r={0,0};
                 scanTreeNoCopy(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,r);
+                // Si la carpeta registro el CUE completo, quitar el CUE
+                // huerfano local del mismo nombre (sin pistas) para que no
+                // quede una entrada rota duplicada en la biblioteca.
+                Set<String> extNames=new HashSet<>();
+                for(String rec:prefs.getStringSet("ext_games",new HashSet<>())) extNames.add(rec.split("\n",3)[0].toLowerCase(Locale.ROOT));
+                File[] lf=gamesDir.listFiles();
+                if(lf!=null)for(File f:lf) if(f.getName().toLowerCase(Locale.ROOT).endsWith(".cue")
+                    &&extNames.contains(f.getName().toLowerCase(Locale.ROOT))
+                    &&!missingLocalCueRefs(f).isEmpty()) f.delete();
                 runOnUiThread(()->{ Toast.makeText(this,r[0]+" juego(s) de la carpeta, sin copiar"
                     +(r[1]>0?" · "+r[1]+" CUE incompleto/M3U sin copiar":""),Toast.LENGTH_LONG).show(); refresh(); }); }).start();
             return; }
@@ -405,20 +434,34 @@ public class MainActivity extends Activity {
         if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) uris.add(data.getClipData().getItemAt(i).getUri());
         else if(data.getData()!=null) uris.add(data.getData());
         Toast.makeText(this,"Importando "+uris.size()+" archivo(s)…",Toast.LENGTH_SHORT).show();
-        new Thread(()->{ int ok=0; for(Uri u:uris){ try{ String name=queryName(u);
+        new Thread(()->{ int ok=0,incompleteCue=0;
+            Set<String> selected=new HashSet<>();
+            for(Uri u:uris) selected.add(queryName(u).toLowerCase(Locale.ROOT));
+            File[] existing=gamesDir.listFiles();
+            if(existing!=null)for(File f:existing)selected.add(f.getName().toLowerCase(Locale.ROOT));
+            for(Uri u:uris){ try{ String name=queryName(u);
+                if(req!=11&&name.toLowerCase(Locale.ROOT).endsWith(".cue")){
+                    String txt=readTextUri(u);
+                    if(txt==null||!CueMap.missing(txt,selected).isEmpty()){ incompleteCue++; continue; } }
                 if(req!=11&&name.toLowerCase(Locale.ROOT).endsWith(".zip")){
                     try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
                     ok+=registerZip(u); continue; }
                 File dir=req==11?systemDir:gamesDir; File dst=new File(dir,name);
-                if(req!=11){ int k=2; String base=name, ext="";
-                    int dot=name.lastIndexOf('.'); if(dot>0){base=name.substring(0,dot);ext=name.substring(dot);}
-                    while(dst.exists()) dst=new File(dir,base+" ("+(k++)+")"+ext); }
+                // Nombre exacto siempre: renombrar a " (2)" rompe las
+                // referencias FILE del CUE multitrack. Reimportar reemplaza.
                 File tmp=new File(dir,dst.getName()+".part");
                 try(InputStream in=getContentResolver().openInputStream(u); OutputStream out=new FileOutputStream(tmp)){
                     byte[] buf=new byte[1<<16]; int n; while((n=in.read(buf))>0) out.write(buf,0,n); }
+                if(dst.exists())dst.delete();
                 if(!tmp.renameTo(dst)){ tmp.delete(); throw new Exception("rename"); }
                 ok++; }catch(Exception e){} }
-            final int done=ok; runOnUiThread(()->{ Toast.makeText(this,"Importado(s): "+done,Toast.LENGTH_LONG).show(); build(); }); }).start(); }
+            final int done=ok,inc=incompleteCue; runOnUiThread(()->{
+                if(inc>0) new AlertDialog.Builder(this).setTitle("🎵 CUE sin sus pistas")
+                    .setMessage("No importe el CUE solo: faltan sus archivos BIN (Track 01 + pistas de audio) y asi no abre ni suena la musica. Descomprime el 7z/ZIP en una carpeta y elige esa carpeta sin copiar, o selecciona el CUE junto con TODOS sus BIN a la vez.")
+                    .setPositiveButton("🗂 Elegir carpeta sin copiar",(d,w)->pickFolderNoCopy())
+                    .setNegativeButton("Entendido",null).show();
+                else Toast.makeText(this,"Importado(s): "+done,Toast.LENGTH_LONG).show();
+                build(); }); }).start(); }
     long querySize(Uri u){ try(Cursor c=getContentResolver().query(u,null,null,null,null)){
             if(c!=null&&c.moveToFirst()){ int i=c.getColumnIndex(OpenableColumns.SIZE);
                 if(i>=0&&!c.isNull(i))return c.getLong(i); } }catch(Exception e){} return 0; }

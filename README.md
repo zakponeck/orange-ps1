@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.12.3
+- **🎵 BIN+CUE multitrack (Pac-Man World):** un `.cue` importado solo (sin su Track 01 y pistas BIN de audio) ya no da el error generico "No se pudo abrir": al tocar Jugar, Orange detecta cuantas pistas faltan y ofrece repararlo eligiendo la carpeta descomprimida sin copiar (enlaza CUE + todas las pistas, musica de menu/historia, sin duplicar) o importando CUE + todos sus BIN a la vez. Importar copiando ya no acepta un CUE huerfano ni renombra archivos a " (2)" (rompia las referencias FILE del CUE); reimportar reemplaza con nombre exacto. Al registrar la carpeta completa se quita la entrada CUE rota duplicada.
+- Fusionar la ROM: si, a **CHD** (un solo archivo, conserva pistas CD) o a un solo BIN+CUE; ISO/IMG suelto pierde las pistas de audio.
+
 ## v1.12.2
 - **✏️ Editar controles: ocultar/mostrar botón por botón** (☰ en partida → Editar controles): cruceta ▲◀▶▼, △□○✕, L1/L2/R1/R2, SELECT, START y sticks L3/R3, cada uno con su interruptor 👁 Visible / 🚫 Oculto, contador de ocultos y **Mostrar todos**. Mientras editas, los ocultos se ven como fantasma al 25 % para saber dónde están; jugando no se dibujan ni reciben toques. Se guarda **por juego** (vertical y horizontal, cualquier estilo) y al mostrar un botón vuelve a su **sitio y tamaño exactos**, sin mover a los demás. El botón ☰ Menú nunca se puede ocultar.
 - Sin cambios en audio/ZIP/CUE de v1.12.1: ZIP sin duplicar, BIN+CUE enlazado sin copiar y música CD-DA/XA siguen igual (pendiente re-probar en el teléfono la música de menú/historia de Pac-Man con BIN+CUE).

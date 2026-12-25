@@ -497,6 +497,16 @@ public class EmulatorActivity extends Activity {
                 loadPath="/proc/self/fd/"+gameFd.getFd();
             }catch(Exception e){ toast("Sin acceso al archivo sin copiar. Vuelve a añadirlo desde 📂 Añadir sin copiar.");
                 Native.unload(); finish(); return; } }
+        // CUE local huerfano: avisar la causa real (faltan Track BIN)
+        if(loadPathOverride==null&&gameUri==null&&loadPath.toLowerCase(Locale.ROOT).endsWith(".cue")){
+            try{ File cf=new File(loadPath);
+                String txt=new String(java.nio.file.Files.readAllBytes(cf.toPath()),"UTF-8");
+                Set<String> have=new HashSet<>(); File[] fs=cf.getParentFile().listFiles();
+                if(fs!=null)for(File f:fs)have.add(f.getName().toLowerCase(Locale.ROOT));
+                List<String> miss=CueMap.missing(txt,have);
+                if(!miss.isEmpty()){ toast("🎵 Faltan "+miss.size()+" pista(s) BIN de este CUE. Vuelve a la biblioteca y toca Jugar para elegir la carpeta completa sin copiar.");
+                    Native.unload(); finish(); return; }
+            }catch(Exception ignored){} }
         if(!Native.loadGame(loadPath)){
             toast(gameUri!=null?"No se pudo abrir en sitio. Revisa que el archivo/ZIP original siga en su carpeta."
                 :"No se pudo abrir el juego. Revisa BIOS y formato (ISO/BIN+CUE/CHD/PBP).");

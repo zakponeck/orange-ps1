@@ -18,6 +18,11 @@ final class CueMap {
             if(m.matches()){ String n=m.group(1)!=null?m.group(1):m.group(2); out.add(baseName(n)); } }
         return out; }
 
+    /** Pistas referenciadas que no estan entre los nombres disponibles (minusculas). */
+    static List<String> missing(String cue,Set<String> availableLower){ List<String> out=new ArrayList<>();
+        for(String n:fileRefs(cue)) if(!availableLower.contains(n.toLowerCase(Locale.ROOT))) out.add(n);
+        return out; }
+
     /** Reescribe cada FILE con la ruta absoluta dada (nombre en minusculas -> ruta). Devuelve null si falta alguna. */
     static String rewrite(String cue,Map<String,String> paths){ StringBuilder sb=new StringBuilder();
         for(String line:cue.split("\r?\n")){ Matcher m=FILE_LINE.matcher(line);
