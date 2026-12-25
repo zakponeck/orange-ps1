@@ -5,6 +5,11 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.11.0
+- **📦 ZIP sin duplicar (como My Boy/DraStic):** añadir/importar un ZIP o escanear una carpeta con ZIP ya no descomprime el juego en los datos de la app. La biblioteca guarda solo una referencia ligera a tu ZIP original; al jugar se descomprime únicamente ese juego (con sus hermanos CUE/BIN) a la caché temporal y se borra al salir. Borrar caché en Android sí lo libera; ya no hace falta borrar datos completos. Cambiar disco también acepta ZIP sin duplicar.
+- **🧹 Liberar espacio · ZIP sin duplicar** en Ajustes: borra el temporal ZIP en caché y descargas incompletas `.part`, y muestra cuánto ocupan los juegos importados copiando de antes (esos siguen en datos hasta borrarlos de la biblioteca y re-añadir su ZIP; estados y memory card se conservan).
+- **🎮 9 estilos de controles** en Ajustes y en el menú de partida (☰ → Estilo de controles, cambia sin reiniciar el juego): Clásico Orange, Redondos como NES+SNES, Original PS1 gris, Neón morado, Azul cristal, Verde retro, Rosa, Cuadrados dorados y Palanca analógica grande (sticks mucho más grandes).
+
 ## v1.10.0
 - **🎵 Música de menú Pac-Man corregida de raíz:** las claves heredadas `nocdaudio`/`noxadecoding` de PCSX ReARMed van invertidas; en v1.9.0 se pusieron en `enabled` y eso **apagaba** CD-DA/XA. Ahora van en `disabled`, que es lo que activa `Config.Cdda/Xa=1` en el núcleo. Nota honesta: un `.bin` suelto sin su `.cue` aún puede perder pistas CD-DA; BIN+CUE o CHD conserva las pistas.
 - **⚡ Adiós baja a 30 por el perfil:** se restaura el perfil ligero tipo ePSXe de v1.8.0 (SPU en hilo, reverb apagado en ligero, CD read-ahead 32) que v1.9.0 había invertido, y el buffer de audio vuelve a 16 KB para no disparar frameskip por falsos underruns. Frameskip auto con intervalo máximo 1.

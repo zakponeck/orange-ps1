@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
         {0xFF06202A,0xFF0C3038,0xFF19D3DA,0xFFA8F0F2}};
     static final String[] THEME_NAMES={"Naranja","Morado","Azul","Verde","Rosa","Negro OLED","Rojo","Cian"};
     static final String[] EXTS={".iso",".bin",".cue",".chd",".pbp",".img",".m3u",".mdf",".toc",".cbn",".exe"};
+    static final String[] CTRL_STYLES={"Clasico Orange","Redondos (como NES+SNES)","Original PS1 gris","Neon morado","Azul cristal","Verde retro","Rosa","Cuadrados dorados","Palanca analogica grande"};
     File gamesDir, systemDir, saveDir, statesDir, coversDir, cheatsDir, baseDir;
     File pendingCover;
     LinearLayout sidebar, content; ScrollView sidebarScroll;
@@ -148,6 +149,7 @@ public class MainActivity extends Activity {
         Entry(File f){file=f;name=f.getName();size=f.length();mtime=f.lastModified();}
         Entry(String u,String n,long sz){uri=u;name=n;size=sz;}
         boolean external(){return uri!=null;}
+        boolean zipRef(){return uri!=null&&uri.contains("|ZIP|");}
         File dummy(){return file!=null?file:new File(name);} }
     static final String[] NOCOPY_EXTS={".iso",".bin",".chd",".pbp",".img",".mdf",".cbn",".exe"};
     static boolean noCopyOk(String n){ String l=n.toLowerCase(Locale.ROOT);
@@ -168,7 +170,7 @@ public class MainActivity extends Activity {
         set.removeIf(r->r.split("\n",3).length>1&&r.split("\n",3)[1].equals(e.uri));
         prefs.edit().putStringSet("ext_games",set).apply(); }
     void addNoCopyDialog(){ new AlertDialog.Builder(this).setTitle("📂 Añadir sin copiar")
-        .setMessage("El juego se queda en tu carpeta y Orange lo lee en sitio: no se duplica ni pesa doble.\n\nSirve con ISO, BIN, CHD, PBP, IMG, MDF, CBN y EXE de un solo archivo.\n\nCUE/M3U/TOC necesitan sus archivos hermanos y el núcleo PCSX no lee ZIP directo (a diferencia de ePSXe): esos se importan copiando (➕ Importar juego; un ZIP se descomprime ahí).")
+        .setMessage("El juego se queda en tu carpeta y Orange lo lee en sitio: no se duplica ni pesa doble. Sirve con ISO, BIN, CHD, PBP, IMG, MDF, CBN, EXE y ZIP. ZIP sin duplicar: la biblioteca guarda solo una referencia a tu ZIP original; al jugar se descomprime unicamente ese juego a la cache temporal y se borra al salir (como My Boy/DraStic). Ya no se guarda descomprimido en datos. CUE/M3U sueltos necesitan sus hermanos: importalos copiando o metelos en un ZIP.")
         .setItems(new String[]{"📄 Elegir archivo(s) sin copiar","🗂 Elegir carpeta sin copiar"},(d,w)->{
             if(w==0){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*");
@@ -245,7 +247,7 @@ public class MainActivity extends Activity {
                 if(!hay.contains(q)) continue; }
             shown++; listBox.addView(card(e,favs)); View sp=new View(this); listBox.addView(sp,new LinearLayout.LayoutParams(-1,dp(12))); }
         if(shown==0){ TextView t=tv(tab==1?"Sin favoritos todavía. Marca ⭐ en un juego.":
-            "Biblioteca vacía.\n\n📂 Añadir sin copiar: elige tu ISO/CHD/PBP o tu carpeta y se lee en sitio, sin duplicar.\n➕ Juego importa copiando (BIN/CUE, M3U multidisco o ZIP, que se descomprime).\n\nOrange PS1 no incluye juegos ni BIOS.",16,MUT,false);
+            "Biblioteca vacía.\n\n📂 Añadir sin copiar: elige tu ISO/CHD/PBP o tu carpeta y se lee en sitio, sin duplicar.\n➕ Juego importa copiando (BIN/CUE o M3U suelto). Un ZIP ya NO se descomprime en datos: queda como referencia y solo se abre temporal en cache al jugar.\n\nOrange PS1 no incluye juegos ni BIOS.",16,MUT,false);
             t.setPadding(10,30,10,10); listBox.addView(t); }
         else listBox.addView(tv(shown+" juego(s) · "+biosStatus(),13,MUT,false));
     }
@@ -263,7 +265,7 @@ public class MainActivity extends Activity {
         LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(18,0,8,0);
         TextView tt=tv(pretty(f),19,TXT,true); tt.setSingleLine(true);
         tt.setEllipsize(android.text.TextUtils.TruncateAt.END); info.addView(tt);
-        TextView st=tv(f.getName()+" · "+sizeOf(e.size)+(e.external()?" · 📂 sin copiar":""),12,MUT,false); st.setSingleLine(true);
+        TextView st=tv(f.getName()+" · "+sizeOf(e.size)+(e.zipRef()?" · 📦 ZIP sin duplicar":e.external()?" · 📂 sin copiar":""),12,MUT,false); st.setSingleLine(true);
         st.setEllipsize(android.text.TextUtils.TruncateAt.END); info.addView(st);
         long played=prefs.getLong("play_"+f.getName(),0);
         if(played>0) info.addView(tv("Jugado: "+(played/60000)+" min",12,GOLD,false));
@@ -313,6 +315,11 @@ public class MainActivity extends Activity {
         choice("Mando", "pad", new String[]{"DualShock","Estándar","Analógico"});
         choice("Región", "region", new String[]{"Automática","NTSC","PAL"});
         choice("Tamaño de controles", "ctrlsize", new String[]{"Normal","Grande","Pequeño"});
+        choice("🎮 Estilo de controles", "ctrlstyle", CTRL_STYLES);
+        Button liberar=btn("🧹 Liberar espacio · ZIP sin duplicar",false);
+        liberar.setOnClickListener(v->liberarEspacio());
+        content.addView(liberar,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
+        content.addView(tv("ZIP sin duplicar: tu ZIP original no se copia ni se descomprime en datos; al jugar solo ese juego va a cache temporal y se borra al salir. Borrar cache en Android si lo libera. Los juegos importados copiando de antes siguen en datos hasta que los borres de la biblioteca.",13,MUT,false)); spacer(10);
         choice("Filtro de pantalla", "filter", new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"});
         choice("Aspecto de pantalla", "aspect", new String[]{"Original (4:3 aprox.)","Pantalla completa","Centrado sin estirar"});
         content.addView(tv("Gráficos honestos: PCSX ReARMed no ofrece PGXP, Vulkan ni upscaling tipo DuckStation; Orange ofrece mejora 2x NEON, filtros CRT/scanlines y aspecto. No se finge lo que el núcleo no hace.",13,MUT,false)); spacer(10);
@@ -347,7 +354,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.8.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP de un archivo se leen en sitio desde tu carpeta, sin duplicar. El núcleo PCSX no lee ZIP directo: un ZIP importado se descomprime; CUE/M3U se importan con sus hermanos.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.11.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -368,10 +375,15 @@ public class MainActivity extends Activity {
             if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) us.add(data.getClipData().getItemAt(i).getUri());
             else if(data.getData()!=null) us.add(data.getData());
             int ok=0,skip=0; for(Uri u:us){ String name=queryName(u);
+                if(name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+                    try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
+                    final Uri zu=u; new Thread(()->{ int n=0; try{n=registerZip(zu);}catch(Exception e){}
+                        final int nn=n; runOnUiThread(()->{ Toast.makeText(this,nn+" juego(s) del ZIP, sin duplicar",Toast.LENGTH_LONG).show(); refresh(); }); }).start();
+                    continue; }
                 if(!noCopyOk(name)){ skip++; continue; }
                 try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
                 saveExternal(name,u.toString(),querySize(u)); ok++; }
-            Toast.makeText(this,ok+" añadido(s) sin copiar"+(skip>0?" · "+skip+" no sirve sin copiar (CUE/M3U/ZIP: impórtalo copiando)":""),Toast.LENGTH_LONG).show();
+            Toast.makeText(this,ok+" añadido(s) sin copiar"+(skip>0?" · "+skip+" no sirve sin copiar (CUE/M3U suelto: impórtalo copiando o en ZIP)":""),Toast.LENGTH_LONG).show();
             refresh(); return; }
         if(req==40&&data.getData()!=null){ final Uri tree=data.getData();
             try{ getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
@@ -379,14 +391,16 @@ public class MainActivity extends Activity {
             new Thread(()->{ int[] r={0,0};
                 scanTreeNoCopy(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,r);
                 runOnUiThread(()->{ Toast.makeText(this,r[0]+" juego(s) de la carpeta, sin copiar"
-                    +(r[1]>0?" · "+r[1]+" CUE/M3U/ZIP no van sin copiar":""),Toast.LENGTH_LONG).show(); refresh(); }); }).start();
+                    +(r[1]>0?" · "+r[1]+" CUE/M3U suelto no va sin copiar":""),Toast.LENGTH_LONG).show(); refresh(); }); }).start();
             return; }
         List<Uri> uris=new ArrayList<>();
         if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) uris.add(data.getClipData().getItemAt(i).getUri());
         else if(data.getData()!=null) uris.add(data.getData());
         Toast.makeText(this,"Importando "+uris.size()+" archivo(s)…",Toast.LENGTH_SHORT).show();
         new Thread(()->{ int ok=0; for(Uri u:uris){ try{ String name=queryName(u);
-                if(req!=11&&name.toLowerCase(Locale.ROOT).endsWith(".zip")){ ok+=extractZipGames(u); continue; }
+                if(req!=11&&name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+                    try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
+                    ok+=registerZip(u); continue; }
                 File dir=req==11?systemDir:gamesDir; File dst=new File(dir,name);
                 if(req!=11){ int k=2; String base=name, ext="";
                     int dot=name.lastIndexOf('.'); if(dot>0){base=name.substring(0,dot);ext=name.substring(dot);}
@@ -415,31 +429,52 @@ public class MainActivity extends Activity {
                 else if(name!=null){ String l=name.toLowerCase(Locale.ROOT);
                     if(noCopyOk(name)){ Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
                         saveExternal(name,doc.toString(),c.isNull(3)?0:c.getLong(3)); r[0]++; }
-                    else if(l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".zip")||l.endsWith(".toc")) r[1]++; } }
+                    else if(l.endsWith(".zip")){ Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
+                        try{ r[0]+=registerZip(doc); }catch(Exception e){} }
+                    else if(l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".toc")) r[1]++; } }
         }catch(Exception e){} }
-    // ZIP importado copiando: el núcleo PCSX no lo lee directo, así que se
-    // descomprimen solo los archivos de juego, atómico (.part -> rename).
-    int extractZipGames(Uri u)throws Exception{ int ok=0; long total=0;
+    // ZIP sin duplicar (como My Boy/DraStic): se indexan las entradas sin
+    // descomprimir nada a datos; referencias ligeras uri|ZIP|entrada. Al
+    // jugar, EmulatorActivity descomprime solo ese juego a cache temporal.
+    int registerZip(Uri u)throws Exception{
+        List<String[]> found=new ArrayList<>();
         try(InputStream in=getContentResolver().openInputStream(u);
             java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(in)){
-            java.util.zip.ZipEntry e; byte[] buf=new byte[1<<16];
+            java.util.zip.ZipEntry e;
             while((e=z.getNextEntry())!=null){ if(e.isDirectory())continue;
-                String name=new File(e.getName()).getName().replaceAll("[\\/]","_");
-                String l=name.toLowerCase(Locale.ROOT); boolean good=false;
+                String base=new File(e.getName()).getName();
+                String l=base.toLowerCase(Locale.ROOT); boolean good=false;
                 for(String x:EXTS) if(l.endsWith(x)){good=true;break;}
-                if(!good)continue;
-                File dst=new File(gamesDir,name); int k=2; String base=name,ext="";
-                int dot=name.lastIndexOf('.'); if(dot>0){base=name.substring(0,dot);ext=name.substring(dot);}
-                while(dst.exists()) dst=new File(gamesDir,base+" ("+(k++)+")"+ext);
-                File tmp=new File(gamesDir,dst.getName()+".part");
-                try{ try(OutputStream out=new FileOutputStream(tmp)){ int n;
-                        while((n=z.read(buf))>0){ total+=n;
-                            if(total>8L*1024*1024*1024)throw new Exception("ZIP demasiado grande");
-                            out.write(buf,0,n); } }
-                    if(tmp.length()==0||!tmp.renameTo(dst))throw new Exception("rename");
-                    ok++;
-                }catch(Exception ex){ tmp.delete(); throw ex; } } }
+                if(good) found.add(new String[]{e.getName(),base,String.valueOf(Math.max(0,e.getSize()))});
+                z.closeEntry(); } }
+        if(found.isEmpty())return 0;
+        boolean prio=false;
+        for(String[] f:found){ String l=f[1].toLowerCase(Locale.ROOT);
+            if(l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".chd")||l.endsWith(".pbp")||l.endsWith(".iso"))prio=true; }
+        int ok=0;
+        for(String[] f:found){ String l=f[1].toLowerCase(Locale.ROOT);
+            if(prio&&!(l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".chd")||l.endsWith(".pbp")||l.endsWith(".iso")))continue;
+            long sz=0; try{sz=Long.parseLong(f[2]);}catch(Exception ex){}
+            saveExternal(f[1],u.toString()+"|ZIP|"+f[0],sz); ok++; }
         return ok; }
+    long dirSize(File f){ if(f==null||!f.exists())return 0; if(f.isFile())return f.length();
+        long t=0; File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)t+=dirSize(c); return t; }
+    void deleteTree(File f){ if(f==null||!f.exists())return;
+        if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
+        f.delete(); }
+    void liberarEspacio(){ new Thread(()->{
+        long antes=dirSize(new File(getCacheDir(),"zipgame"));
+        deleteTree(new File(getCacheDir(),"zipgame"));
+        int parts=0; File[] fs=gamesDir.listFiles();
+        if(fs!=null)for(File f:fs)if(f.getName().endsWith(".part")){ antes+=f.length(); if(f.delete())parts++; }
+        long interno=dirSize(gamesDir); long cache=dirSize(getCacheDir());
+        final long freed=antes; final int pp=parts;
+        runOnUiThread(()->new AlertDialog.Builder(this).setTitle("🧹 Liberar espacio")
+            .setMessage("Temporal ZIP en cache borrado: "+sizeOf(freed)+(pp>0?" (incluye "+pp+" incompleto(s) .part)":"")
+                +" | Juegos importados copiando (datos): "+sizeOf(interno)
+                +" | Cache total ahora: "+sizeOf(cache)
+                +" | Los ZIP nuevos ya no se descomprimen en datos: referencia a tu original y cache temporal al jugar. Si un juego viejo importado copiando pesa mucho, borralo de la biblioteca y vuelve a anadir su ZIP sin copiar; estados y memory card se conservan.")
+            .setPositiveButton("Entendido",null).show()); }).start(); }
     String queryName(Uri u){ String name="juego.iso";
         try(Cursor c=getContentResolver().query(u,null,null,null,null)){
             if(c!=null&&c.moveToFirst()){ int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(i>=0)name=c.getString(i); } }catch(Exception e){}

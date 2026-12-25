@@ -18,6 +18,7 @@ public class EmulatorActivity extends Activity {
     File game, systemDir, saveDir, statesDir;
     volatile boolean running=false, paused=false, menuOpen=false, emuStarted=false, lifecyclePaused=false;
     String gameUri; android.os.ParcelFileDescriptor gameFd;
+    File zipTempDir; String loadPathOverride;
     final java.util.concurrent.ConcurrentLinkedQueue<Runnable> nativeQueue=new java.util.concurrent.ConcurrentLinkedQueue<>();
     final boolean[] guestSlots=new boolean[4];
     java.util.concurrent.ExecutorService guestSender, frameSender;
@@ -57,7 +58,9 @@ public class EmulatorActivity extends Activity {
         for(File f:new File[]{systemDir,saveDir,statesDir,cheatsDir})f.mkdirs();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        buildUi(); if(guest) startGuest(); else startEmu();
+        buildUi(); if(guest) startGuest();
+        else if(gameUri!=null&&gameUri.contains("|ZIP|")) startZipGame();
+        else startEmu();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
     int ctrl(){ return ctrlDp; }
@@ -67,7 +70,8 @@ public class EmulatorActivity extends Activity {
         // En vertical estrecho, cruceta+botones (6 botones) deben caber sin encimarse
         int fit=(wDp-28)/6;
         ctrlDp=Math.max(42,Math.min(want,fit));
-        stickDp=wDp<hDp?Math.max(60,Math.min(72,wDp/5)):78; }
+        stickDp=wDp<hDp?Math.max(60,Math.min(72,wDp/5)):78;
+        if(prefs.getInt("ctrlstyle",0)==8)stickDp=Math.min(128,stickDp+42); }
     boolean boolPref(String k,boolean def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
         return v<0?prefs.getBoolean(k,def):v==1; }
     int intPref(String k,int def){ int v=prefs.getInt("pg_"+k+"_"+game.getName(),-1);
@@ -221,12 +225,24 @@ public class EmulatorActivity extends Activity {
                 drawer.setTranslationX(0); }).start(); }
     void hideDrawerKeepPause(){ drawerOpen=false; drawer.setVisibility(View.GONE);
         drawerScrim.setVisibility(View.GONE); drawer.setTranslationX(0); }
+    int ctrlStyle(){ return Math.max(0,Math.min(8,prefs.getInt("ctrlstyle",0))); }
+    int styleColor(){ boolean op=prefs.getBoolean("ctrl_opaque",false);
+        int[] c={0x99332255,0xCCFF7A00,0xCC9A9A9A,0xAA7B2FFF,0x882EA6FF,0xAA1E7A46,0xAAFF5C9E,0xCCB8860B,0x99332255};
+        int col=c[ctrlStyle()]; return op?(col|0xFF000000):col; }
+    int styleText(){ return (ctrlStyle()==2||ctrlStyle()==7)?Color.BLACK:Color.WHITE; }
     Button roundBtn(String s,int color){ Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE);
         b.setTextSize(17); b.setTypeface(Typeface.DEFAULT_BOLD); b.setAllCaps(false);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(color); g.setStroke(2,0x88FFFFFF);
         b.setBackground(g); b.setPadding(0,0,0,0); return b; }
-    Button holdBtn(String s,int id){ Button b=roundBtn(s,prefs.getBoolean("ctrl_opaque",false)?0xF0332255:0x99332255);
+    Button styleBtn(String s){ Button b=roundBtn(s,styleColor()); b.setTextColor(styleText());
+        if(ctrlStyle()==7){ android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
+            g.setColor(styleColor()); g.setCornerRadius(dp(12)); g.setStroke(3,0xFFFFD700); b.setBackground(g); }
+        else if(ctrlStyle()==1){ android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(styleColor());
+            g.setStroke(3,0xFFFFFFFF); b.setBackground(g); }
+        return b; }
+    Button holdBtn(String s,int id){ Button b=styleBtn(s);
         b.setContentDescription("Botón "+s);
         int w=s.length()>2?dp(74):dp(ctrl()); int h=s.length()>2?dp(40):dp(ctrl());
         b.setLayoutParams(new LinearLayout.LayoutParams(w,h));
@@ -257,7 +273,8 @@ public class EmulatorActivity extends Activity {
     View stick(final int index,String label){ final TextView t=new TextView(this); t.setText(label); t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
-        g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(0x99443366); g.setStroke(2,0x88FFFFFF); t.setBackground(g);
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(styleColor()); g.setStroke(3,0xAAFFFFFF); t.setBackground(g);
+        t.setTextColor(styleText());
         t.setLayoutParams(new FrameLayout.LayoutParams(dp(stickDp),dp(stickDp)));
         final int l3=index==0?Native.L3:Native.R3;
         final int[] activePid={-1};
@@ -318,21 +335,55 @@ public class EmulatorActivity extends Activity {
         Native.setCoreOption("pcsx_rearmed_memcard1","shared");
         Native.setCoreOption("pcsx_rearmed_memcard2","shared");
     }
+    // ZIP sin duplicar: solo este juego (y sus hermanos CUE/BIN) se
+    // descomprime a cache temporal; se borra al salir. Nada queda en datos.
+    void startZipGame(){ hud.setText("📦 Abriendo ZIP sin duplicar…");
+        new Thread(()->{ try{ File f=extractZipTemp();
+                loadPathOverride=f.getAbsolutePath();
+                runOnUiThread(this::startEmu);
+            }catch(Exception e){ runOnUiThread(()->{ toast("No se pudo abrir el ZIP: "+e.getMessage()
+                +". Revisa que tu ZIP original siga en su carpeta."); finish(); }); } }).start(); }
+    File extractZipTemp()throws Exception{
+        int cut=gameUri.indexOf("|ZIP|");
+        Uri zu=Uri.parse(gameUri.substring(0,cut)); String entry=gameUri.substring(cut+5);
+        File root=new File(getCacheDir(),"zipgame"); root.mkdirs();
+        zipTempDir=new File(root,"g"+System.currentTimeMillis()); zipTempDir.mkdirs();
+        File target=null; long total=0; byte[] buf=new byte[1<<16];
+        try(InputStream in=getContentResolver().openInputStream(zu);
+            java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(in)){
+            java.util.zip.ZipEntry e;
+            while((e=z.getNextEntry())!=null){ if(e.isDirectory())continue;
+                String base=new File(e.getName()).getName();
+                String l=base.toLowerCase(Locale.ROOT); boolean good=false;
+                for(String x:MainActivity.EXTS) if(l.endsWith(x)){good=true;break;}
+                if(!good){ z.closeEntry(); continue; }
+                File dst=new File(zipTempDir,base);
+                try(OutputStream out=new FileOutputStream(dst)){ int n;
+                    while((n=z.read(buf))>0){ total+=n;
+                        if(total>8L*1024*1024*1024)throw new Exception("ZIP demasiado grande");
+                        out.write(buf,0,n); } }
+                if(e.getName().equals(entry))target=dst;
+                z.closeEntry(); } }
+        if(target==null)throw new Exception("juego no encontrado dentro del ZIP");
+        return target; }
+    void deleteTree(File f){ if(f==null||!f.exists())return;
+        if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
+        f.delete(); }
     void startEmu(){
         String core=new File(getApplicationInfo().nativeLibraryDir,"libpcsx.so").getAbsolutePath();
         applyOptions();
         if(!Native.loadCore(core,systemDir.getAbsolutePath(),saveDir.getAbsolutePath())){
             toast("No se pudo cargar el núcleo PCSX"); finish(); return; }
         applyOptions();
-        String loadPath=game.getAbsolutePath();
-        if(gameUri!=null){ // sin copiar: se lee en sitio por el descriptor SAF
+        String loadPath=loadPathOverride!=null?loadPathOverride:game.getAbsolutePath();
+        if(loadPathOverride==null&&gameUri!=null){ // sin copiar: se lee en sitio por el descriptor SAF
             try{ gameFd=getContentResolver().openFileDescriptor(Uri.parse(gameUri),"r");
                 if(gameFd==null)throw new Exception("sin acceso");
                 loadPath="/proc/self/fd/"+gameFd.getFd();
             }catch(Exception e){ toast("Sin acceso al archivo sin copiar. Vuelve a añadirlo desde 📂 Añadir sin copiar.");
                 Native.unload(); finish(); return; } }
         if(!Native.loadGame(loadPath)){
-            toast(gameUri!=null?"No se pudo abrir en sitio. Si es CUE/M3U/ZIP, impórtalo copiando (➕ Juego)."
+            toast(gameUri!=null?"No se pudo abrir en sitio. Revisa que el archivo/ZIP original siga en su carpeta."
                 :"No se pudo abrir el juego. Revisa BIOS y formato (ISO/BIN+CUE/CHD/PBP).");
             Native.unload(); finish(); return; }
         int pad=intPref("pad",0);
@@ -410,6 +461,7 @@ public class EmulatorActivity extends Activity {
         items=new String[]{"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
             "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
             "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.min(prefs.getInt("aspect",0),2)],
+            "🎮 Estilo de controles: "+MainActivity.CTRL_STYLES[ctrlStyle()],
             "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
             server==null?"👥 Crear sala WiFi (2-4 + espectadores)":"👥 Sala activa: "+guests.size()+" en sala",
             "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"}; }
@@ -451,13 +503,16 @@ public class EmulatorActivity extends Activity {
                 filterView.invalidate(); menuOpen=false; syncPause(); toast("Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[f]); }
             else if(w==8){ int a=(prefs.getInt("aspect",0)+1)%3; prefs.edit().putInt("aspect",a).apply();
                 applyAspect(); menuOpen=false; syncPause(); toast("Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[a]); }
-            else if(w==9){ capture(false); menuOpen=false; syncPause(); }
-            else if(w==10){ capture(true); menuOpen=false; syncPause(); }
-            else if(w==11){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
-            else if(w==12){ startMp4(); menuOpen=false; syncPause(); }
-            else if(w==13){ if(server==null){createRoomDialog();} else roomMenu(); }
-            else if(w==14){ chatDialog(); }
-            else if(w==15){ menuOpen=false; syncPause(); }
+            else if(w==9){ int st=(ctrlStyle()+1)%MainActivity.CTRL_STYLES.length;
+                prefs.edit().putInt("ctrlstyle",st).apply(); buildUi(); showMenu();
+                toast("🎮 Controles: "+MainActivity.CTRL_STYLES[st]); }
+            else if(w==10){ capture(false); menuOpen=false; syncPause(); }
+            else if(w==11){ capture(true); menuOpen=false; syncPause(); }
+            else if(w==12){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
+            else if(w==13){ startMp4(); menuOpen=false; syncPause(); }
+            else if(w==14){ if(server==null){createRoomDialog();} else roomMenu(); }
+            else if(w==15){ chatDialog(); }
+            else if(w==16){ menuOpen=false; syncPause(); }
             else finish();
     }
     File stateFile(int slot){ return new File(statesDir,game.getName()+".state"+slot); }
@@ -694,7 +749,26 @@ public class EmulatorActivity extends Activity {
                     Intent i=new Intent(this,EmulatorActivity.class);
                     i.putExtra("game",dn); i.putExtra("gameUri",data.getData().toString());
                     startActivity(i); finish(); return; }
-                if(dl.endsWith(".zip")){ toast("El núcleo no lee ZIP directo: descomprímelo importándolo en la biblioteca (➕ Juego) y elige ese disco."); return; }
+                if(dl.endsWith(".zip")){ // disco ZIP sin duplicar: referencia + cache temporal
+                    try{ getContentResolver().takePersistableUriPermission(data.getData(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
+                    final Uri zu=data.getData();
+                    new Thread(()->{ String entry=null,base=null;
+                        try(InputStream in=getContentResolver().openInputStream(zu);
+                            java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(in)){
+                            java.util.zip.ZipEntry e;
+                            while((e=z.getNextEntry())!=null){ if(e.isDirectory())continue;
+                                String b=new File(e.getName()).getName(); String l=b.toLowerCase(Locale.ROOT);
+                                boolean prio=l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".chd")||l.endsWith(".pbp")||l.endsWith(".iso");
+                                boolean good=prio||l.endsWith(".bin")||l.endsWith(".img");
+                                if(good&&(entry==null||prio)){ entry=e.getName(); base=b; if(prio)break; }
+                                z.closeEntry(); } }catch(Exception e){}
+                        final String fe=entry,fb=base;
+                        runOnUiThread(()->{ if(fe==null){ toast("Ese ZIP no trae un disco PS1"); return; }
+                            Intent i=new Intent(this,EmulatorActivity.class);
+                            i.putExtra("game",fb); i.putExtra("gameUri",zu.toString()+"|ZIP|"+fe);
+                            startActivity(i); finish(); }); }).start();
+                    return; }
                 // Cambiar disco: copia el disco elegido y reinicia con él conservando memory card
                 new Thread(()->{ try{ String name="disco.iso";
                     try(android.database.Cursor c=getContentResolver().query(data.getData(),null,null,null,null)){
@@ -753,6 +827,7 @@ public class EmulatorActivity extends Activity {
             try{ if(emuThread!=null)emuThread.join(3000); }catch(Exception e){}
             if(audio!=null)audio.release();
             if(emuThread==null||!emuThread.isAlive())Native.unload();
-            if(gameFd!=null)try{gameFd.close();}catch(Exception e){} }
+            if(gameFd!=null)try{gameFd.close();}catch(Exception e){}
+            deleteTree(zipTempDir); }
         super.onDestroy(); }
 }
