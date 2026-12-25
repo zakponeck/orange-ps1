@@ -314,13 +314,18 @@ public class EmulatorActivity extends Activity {
         Native.setCoreOption("pcsx_rearmed_psxclock","auto");
         Native.setCoreOption("pcsx_rearmed_cd_readahead",perfLight?"32":"12");
         Native.setCoreOption("pcsx_rearmed_gpu_thread_rendering","auto");
-        Native.setCoreOption("pcsx_rearmed_spu_thread",perfLight?"enabled":"disabled");
+        // SPU en hilo apagado siempre (defecto del nucleo): el hilo SPU puede
+        // perder/glitchear el audio XA/CD-DA de menus e historia.
+        Native.setCoreOption("pcsx_rearmed_spu_thread","disabled");
         Native.setCoreOption("pcsx_rearmed_spu_reverb",perfLight?"disabled":"enabled");
-        // Claves heredadas invertidas en PCSX ReARMed: "disabled" en
-        // nocdaudio/noxadecoding es lo que ACTIVA CD-DA/XA (Config.Cdda/Xa=1).
-        // Poner "enabled" apagaba la musica de menu (bug v1.9.0).
-        Native.setCoreOption("pcsx_rearmed_nocdaudio","disabled");
-        Native.setCoreOption("pcsx_rearmed_noxadecoding","disabled");
+        // OJO semantica real verificada en el codigo del nucleo (cdrom.c):
+        // Config.Cdda/Config.Xa son banderas de APAGADO (1 = no reproducir
+        // CD-DA / saltar decodificacion XA; 0 = musica ON, es el defecto).
+        // La opcion "enabled" pone esas banderas a 0 = musica de menu e
+        // historia ON. "disabled" las pone a 1 y deja solo efectos SPU
+        // (cursor) sin musica: ese fue el bug de v1.10.0/v1.11.0.
+        Native.setCoreOption("pcsx_rearmed_nocdaudio","enabled");
+        Native.setCoreOption("pcsx_rearmed_noxadecoding","enabled");
         Native.setCoreOption("pcsx_rearmed_spu_interpolation",perfLight?"simple":"gaussian");
         Native.setCoreOption("pcsx_rearmed_scale_hires",perfLight?"enabled":"disabled");
         Native.setCoreOption("pcsx_rearmed_neon_enhancement_enable",(!perfLight&&boolPref("enhance",false))?"enabled":"disabled");
@@ -365,6 +370,11 @@ public class EmulatorActivity extends Activity {
                 if(e.getName().equals(entry))target=dst;
                 z.closeEntry(); } }
         if(target==null)throw new Exception("juego no encontrado dentro del ZIP");
+        // Si el ZIP trae BIN+CUE, cargar el CUE: es el que define las pistas
+        // CD de musica; el BIN suelto pierde la musica de menu/historia.
+        if(target.getName().toLowerCase(Locale.ROOT).endsWith(".bin")){
+            File cue=new File(zipTempDir,target.getName().substring(0,target.getName().length()-4)+".cue");
+            if(cue.exists())target=cue; }
         return target; }
     void deleteTree(File f){ if(f==null||!f.exists())return;
         if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
@@ -376,6 +386,16 @@ public class EmulatorActivity extends Activity {
             toast("No se pudo cargar el núcleo PCSX"); finish(); return; }
         applyOptions();
         String loadPath=loadPathOverride!=null?loadPathOverride:game.getAbsolutePath();
+        // BIN con CUE hermano: cargar el CUE para que suenen las pistas CD
+        // (musica de menu/historia). BIN suelto sin CUE: avisar claro.
+        if(loadPath.toLowerCase(Locale.ROOT).endsWith(".bin")){
+            File cue=new File(loadPath.substring(0,loadPath.length()-4)+".cue");
+            if(cue.exists())loadPath=cue.getAbsolutePath();
+            else if(gameUri==null||loadPathOverride!=null)
+                toast("⚠ BIN sin su CUE: la música CD (menú/historia) puede no sonar. Añade el juego como BIN+CUE juntos o en CHD."); }
+        else if(gameUri!=null&&loadPathOverride==null
+                &&game.getName().toLowerCase(Locale.ROOT).endsWith(".bin"))
+            toast("⚠ BIN sin copiar y sin CUE: la música CD (menú/historia) puede no sonar. Mejor BIN+CUE en ZIP o CHD.");
         if(loadPathOverride==null&&gameUri!=null){ // sin copiar: se lee en sitio por el descriptor SAF
             try{ gameFd=getContentResolver().openFileDescriptor(Uri.parse(gameUri),"r");
                 if(gameFd==null)throw new Exception("sin acceso");

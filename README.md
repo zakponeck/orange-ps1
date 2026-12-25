@@ -5,6 +5,11 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.12.0
+- **🎵 Música de menú e historia Pac-Man, causa raíz real:** en el código del núcleo (`cdrom.c`) `Config.Cdda/Config.Xa` son banderas de **apagado** (1 = no reproducir CD-DA / saltar XA; 0 = música ON). La opción correcta es `nocdaudio/noxadecoding = enabled`; v1.10.0/v1.11.0 las pusieron en `disabled` creyendo lo contrario y dejaron solo efectos SPU (cursor) sin música. Corregido y documentado en el código para no repetirlo.
+- **🔇 SPU sin hilo siempre** (defecto del núcleo): el hilo SPU puede perder/glitchear audio XA/CD-DA de menús e historia; el resto del perfil ligero tipo ePSXe se mantiene.
+- **💿 BIN+CUE suena completo:** si el juego es `.bin` y existe su `.cue` hermano (importado o dentro del ZIP), se carga el CUE, que es el que define las pistas CD de música. Si el BIN va suelto sin CUE, la app avisa claro que la música CD puede no sonar y recomienda BIN+CUE juntos o CHD.
+
 ## v1.11.0
 - **📦 ZIP sin duplicar (como My Boy/DraStic):** añadir/importar un ZIP o escanear una carpeta con ZIP ya no descomprime el juego en los datos de la app. La biblioteca guarda solo una referencia ligera a tu ZIP original; al jugar se descomprime únicamente ese juego (con sus hermanos CUE/BIN) a la caché temporal y se borra al salir. Borrar caché en Android sí lo libera; ya no hace falta borrar datos completos. Cambiar disco también acepta ZIP sin duplicar.
 - **🧹 Liberar espacio · ZIP sin duplicar** en Ajustes: borra el temporal ZIP en caché y descargas incompletas `.part`, y muestra cuánto ocupan los juegos importados copiando de antes (esos siguen en datos hasta borrarlos de la biblioteca y re-añadir su ZIP; estados y memory card se conservan).
