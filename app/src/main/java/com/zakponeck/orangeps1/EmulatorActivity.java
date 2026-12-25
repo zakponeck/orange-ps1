@@ -43,6 +43,11 @@ public class EmulatorActivity extends Activity {
     View filterView;
     FrameLayout rootView; View drawerScrim; LinearLayout drawer; LinearLayout drawerItems;
     boolean drawerOpen=false, drawerDragOpening=false; long lastFrameSeq=-1; long nextDeadlineNs=0;
+    // Ocultar/mostrar boton por boton (Editar controles). El boton de menu
+    // nunca se registra aqui: no se puede ocultar.
+    final LinkedHashMap<String,View> ctrlViews=new LinkedHashMap<>();
+    final LinkedHashMap<String,String> ctrlLabels=new LinkedHashMap<>();
+    boolean editGhost=false;
 
     protected void onCreate(Bundle b){ super.onCreate(b);
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
@@ -80,7 +85,7 @@ public class EmulatorActivity extends Activity {
 
     void applyAspect(){ if(screen==null)return; int a=prefs.getInt("aspect",0);
         screen.setScaleType(a==1?ImageView.ScaleType.FIT_XY:a==2?ImageView.ScaleType.CENTER:ImageView.ScaleType.FIT_CENTER); }
-    void buildUi(){ computeCtrl();
+    void buildUi(){ computeCtrl(); ctrlViews.clear(); ctrlLabels.clear();
         FrameLayout root=new FrameLayout(this); root.setBackgroundColor(Color.BLACK);
         screen=new ImageView(this); applyAspect();
         root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
@@ -109,13 +114,13 @@ public class EmulatorActivity extends Activity {
         FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(52),dp(52),Gravity.TOP|Gravity.RIGHT); mp.setMargins(0,dp(10),dp(12),0);
         root.addView(menu,mp);
         // L/R alineados en la misma fila y altura, con hueco entre botones
-        LinearLayout topL=new LinearLayout(this); topL.addView(shoulderBtn("L2",Native.L2));
+        LinearLayout topL=new LinearLayout(this); topL.addView(shoulderBtn("L2",Native.L2,"l2"));
         View gapL=new View(this); gapL.setLayoutParams(new LinearLayout.LayoutParams(dp(6),1)); topL.addView(gapL);
-        topL.addView(shoulderBtn("L1",Native.L1));
+        topL.addView(shoulderBtn("L1",Native.L1,"l1"));
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT); lp.setMargins(dp(12),dp(12),0,0); root.addView(topL,lp);
-        LinearLayout topR=new LinearLayout(this); topR.addView(shoulderBtn("R1",Native.R1));
+        LinearLayout topR=new LinearLayout(this); topR.addView(shoulderBtn("R1",Native.R1,"r1"));
         View gapR=new View(this); gapR.setLayoutParams(new LinearLayout.LayoutParams(dp(6),1)); topR.addView(gapR);
-        topR.addView(shoulderBtn("R2",Native.R2));
+        topR.addView(shoulderBtn("R2",Native.R2,"r2"));
         FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT); rp.setMargins(0,dp(12),dp(76),0); root.addView(topR,rp);
         int wDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);
         int hDp=(int)(getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density);
@@ -124,18 +129,18 @@ public class EmulatorActivity extends Activity {
         int clusterBottom=landscape?86:118;
         root.addView(dpad(),bottomParams(Gravity.LEFT,12,clusterBottom));
         root.addView(faceButtons(),bottomParams(Gravity.RIGHT,12,clusterBottom));
-        LinearLayout ss=new LinearLayout(this); ss.addView(holdBtn("SELECT",Native.SELECT));
+        LinearLayout ss=new LinearLayout(this); ss.addView(holdBtn("SELECT",Native.SELECT,"select","SELECT"));
         View gapS=new View(this); gapS.setLayoutParams(new LinearLayout.LayoutParams(dp(10),1)); ss.addView(gapS);
-        ss.addView(holdBtn("START",Native.START));
+        ss.addView(holdBtn("START",Native.START,"start","START"));
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         sp.bottomMargin=dp(landscape?16:30); root.addView(ss,sp);
         if(boolPref("sticks",true)){
             int side=landscape?12+cluster+14:16;
             int sb=landscape?16:14;
             FrameLayout.LayoutParams s1=bottomParams(Gravity.LEFT,side,sb); s1.width=dp(stickDp); s1.height=dp(stickDp);
-            root.addView(stick(0,"L3"),s1);
+            root.addView(stick(0,"L3","stick_l","Stick izquierdo (L3)"),s1);
             FrameLayout.LayoutParams s2=bottomParams(Gravity.RIGHT,side,sb); s2.width=dp(stickDp); s2.height=dp(stickDp);
-            root.addView(stick(1,"R3"),s2);
+            root.addView(stick(1,"R3","stick_r","Stick derecho (R3)"),s2);
         }
         buildDrawer(root);
         rootView=root;
@@ -145,14 +150,15 @@ public class EmulatorActivity extends Activity {
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|grav);
         if(grav==Gravity.LEFT)p.leftMargin=dp(side); else p.rightMargin=dp(side); p.bottomMargin=dp(bottom); return p; }
     int clusterSize(){ return dp(ctrl())+2*dp((int)(ctrl()*0.68f)); }
-    Button shoulderBtn(String s,int id){ Button b=holdBtn(s,id);
+    Button shoulderBtn(String s,int id,String key){ Button b=holdBtn(s,id,key,s);
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(50),dp(50))); b.setTextSize(15); return b; }
-    View diamond(String up,int upId,String left,int leftId,String right,int rightId,String down,int downId){
+    View diamond(String up,int upId,String left,int leftId,String right,int rightId,String down,int downId,
+            String[] keys,String[] names){
         FrameLayout f=new FrameLayout(this); int size=clusterSize(); int off=dp((int)(ctrl()*0.68f));
         f.setLayoutParams(new FrameLayout.LayoutParams(size,size));
         String[] labels={up,left,right,down}; int[] ids={upId,leftId,rightId,downId};
         int[][] pos={{off,0},{0,off},{2*off,off},{off,2*off}};
-        for(int i=0;i<4;i++){ Button b=holdBtn(labels[i],ids[i]);
+        for(int i=0;i<4;i++){ Button b=holdBtn(labels[i],ids[i],keys[i],names[i]);
             FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(ctrl()),dp(ctrl()));
             p.leftMargin=pos[i][0]; p.topMargin=pos[i][1]; f.addView(b,p); }
         return f; }
@@ -243,7 +249,7 @@ public class EmulatorActivity extends Activity {
             g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(styleColor());
             g.setStroke(3,0xFFFFFFFF); b.setBackground(g); }
         return b; }
-    Button holdBtn(String s,int id){ Button b=styleBtn(s);
+    Button holdBtn(String s,int id,String key,String name){ Button b=styleBtn(s); regCtrl(key,name,b);
         b.setContentDescription("Botón "+s);
         int w=s.length()>2?dp(74):dp(ctrl()); int h=s.length()>2?dp(40):dp(ctrl());
         b.setLayoutParams(new LinearLayout.LayoutParams(w,h));
@@ -268,10 +274,75 @@ public class EmulatorActivity extends Activity {
             else if(act==MotionEvent.ACTION_CANCEL){ ids.clear(); v.setAlpha(1f);
                 if(guest)sendGuest("B "+id+" 0"); else Native.setButton(id,false); }
             return true; }); return b; }
+    // --- Ocultar/mostrar boton por boton ---
+    // Persistencia por juego (misma clave en vertical y horizontal, y con
+    // cualquier estilo de controles). Oculto = INVISIBLE + deshabilitado:
+    // no se dibuja, no recibe toques y conserva su sitio y tamano exactos,
+    // asi que al mostrarlo vuelve tal cual estaba, sin mover a los demas.
+    Set<String> hiddenCtrls(){ Set<String> out=new LinkedHashSet<>();
+        String v=prefs.getString("hidden_ctrls_"+game.getName(),"");
+        if(v!=null&&!v.isEmpty()) for(String k:v.split(",")) if(!k.isEmpty())out.add(k);
+        return out; }
+    void saveHiddenCtrls(Set<String> h){
+        prefs.edit().putString("hidden_ctrls_"+game.getName(),String.join(",",h)).apply(); }
+    void regCtrl(String key,String name,View v){ ctrlViews.put(key,v); ctrlLabels.put(key,name);
+        applyCtrlVisibility(key); }
+    void applyCtrlVisibility(String key){ View v=ctrlViews.get(key); if(v==null)return;
+        boolean hid=hiddenCtrls().contains(key);
+        if(hid&&editGhost){ v.setVisibility(View.VISIBLE); v.setAlpha(0.25f); v.setEnabled(false); }
+        else if(hid){ v.setVisibility(View.INVISIBLE); v.setAlpha(1f); v.setEnabled(false); }
+        else { v.setVisibility(View.VISIBLE); v.setAlpha(1f); v.setEnabled(true); } }
+    void applyAllCtrlVisibility(){ for(String k:new ArrayList<>(ctrlViews.keySet()))applyCtrlVisibility(k); }
+    void editControlsDialog(){
+        editGhost=true; applyAllCtrlVisibility(); // fantasmas al 25%, sin toques
+        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18),dp(10),dp(18),dp(6));
+        TextView head=new TextView(this); head.setTextSize(15); head.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(head);
+        TextView note=new TextView(this); note.setTextSize(13);
+        note.setText("Toca un botón para ocultarlo o mostrarlo. Los ocultos se ven como fantasma mientras editas, no reciben toques jugando y al mostrarlos vuelven a su sitio y tamaño exactos. Se guarda por juego (vertical y horizontal). El botón ☰ Menú nunca se oculta.");
+        note.setPadding(0,dp(4),0,dp(10)); box.addView(note);
+        final Map<String,Button> toggles=new LinkedHashMap<>();
+        Runnable refreshHead=()->head.setText("Ocultos: "+hiddenCtrls().size()+" de "+ctrlLabels.size()+" botones");
+        Button showAll=new Button(this); showAll.setText("👁 Mostrar todos"); showAll.setAllCaps(false);
+        showAll.setOnClickListener(v->{ saveHiddenCtrls(new LinkedHashSet<>()); applyAllCtrlVisibility();
+            for(Button tb:toggles.values())tb.setText("👁 Visible"); refreshHead.run(); });
+        box.addView(showAll,new LinearLayout.LayoutParams(-1,dp(48)));
+        for(Map.Entry<String,String> e:ctrlLabels.entrySet()){ final String key=e.getKey();
+            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0,dp(3),0,dp(3));
+            TextView lab=new TextView(this); lab.setText(e.getValue()); lab.setTextSize(16);
+            row.addView(lab,new LinearLayout.LayoutParams(0,-2,1));
+            Button tb=new Button(this); tb.setAllCaps(false);
+            tb.setText(hiddenCtrls().contains(key)?"🚫 Oculto":"👁 Visible");
+            tb.setOnClickListener(v->{ Set<String> h=hiddenCtrls();
+                if(h.contains(key))h.remove(key); else h.add(key);
+                saveHiddenCtrls(h); applyCtrlVisibility(key);
+                tb.setText(h.contains(key)?"🚫 Oculto":"👁 Visible"); refreshHead.run(); });
+            toggles.put(key,tb);
+            row.addView(tb,new LinearLayout.LayoutParams(dp(128),dp(48)));
+            box.addView(row); }
+        refreshHead.run();
+        ScrollView scroll=new ScrollView(this); scroll.addView(box);
+        new AlertDialog.Builder(this).setTitle("✏️ Editar controles").setView(scroll)
+            .setPositiveButton("Listo",null)
+            .setOnDismissListener(d->{ editGhost=false; applyAllCtrlVisibility();
+                if(!guest){ menuOpen=false; syncPause(); } })
+            .show(); }
+    public void onConfigurationChanged(android.content.res.Configuration c){
+        super.onConfigurationChanged(c);
+        boolean wasDrawer=drawerOpen; drawerOpen=false;
+        buildUi(); // realinea controles a la nueva orientacion; ocultos persisten
+        if(screen!=null&&bitmap!=null)screen.setImageBitmap(bitmap);
+        if(wasDrawer)showMenu(); }
     void buzz(){ if(prefs.getBoolean("vibrate",true)&&vib!=null) vib.vibrate(18); }
-    View dpad(){ return diamond("▲",Native.UP,"◀",Native.LEFT,"▶",Native.RIGHT,"▼",Native.DOWN); }
-    View faceButtons(){ return diamond("△",Native.TRIANGULO,"□",Native.CUADRADO,"○",Native.CIRCULO,"✕",Native.CRUZ); }
-    View stick(final int index,String label){ final TextView t=new TextView(this); t.setText(label); t.setTextColor(Color.WHITE);
+    View dpad(){ return diamond("▲",Native.UP,"◀",Native.LEFT,"▶",Native.RIGHT,"▼",Native.DOWN,
+        new String[]{"up","left","right","down"},
+        new String[]{"Cruceta ▲ Arriba","Cruceta ◀ Izquierda","Cruceta ▶ Derecha","Cruceta ▼ Abajo"}); }
+    View faceButtons(){ return diamond("△",Native.TRIANGULO,"□",Native.CUADRADO,"○",Native.CIRCULO,"✕",Native.CRUZ,
+        new String[]{"triangle","square","circle","cross"},
+        new String[]{"△ Triángulo","□ Cuadrado","○ Círculo","✕ Cruz"}); }
+    View stick(final int index,String label,String key,String name){ final TextView t=new TextView(this); regCtrl(key,name,t); t.setText(label); t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);
         android.graphics.drawable.GradientDrawable g=new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setColor(styleColor()); g.setStroke(3,0xAAFFFFFF); t.setBackground(g);
@@ -500,12 +571,13 @@ public class EmulatorActivity extends Activity {
 
     void showMenu(){
         String[] items;
-        if(guest){ items=new String[]{"▶ Seguir","💬 Chat de la sala","🚪 Salir de la sala"}; }
+        if(guest){ items=new String[]{"▶ Seguir","✏️ Editar controles (ocultar/mostrar botón por botón)","💬 Chat de la sala","🚪 Salir de la sala"}; }
         else { menuOpen=true; clearButtons(); syncPause();
         items=new String[]{"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
             "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
             "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.min(prefs.getInt("aspect",0),2)],
             "🎮 Estilo de controles: "+MainActivity.CTRL_STYLES[ctrlStyle()],
+            "✏️ Editar controles (ocultar/mostrar botón por botón)",
             "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
             server==null?"👥 Crear sala WiFi (2-4 + espectadores)":"👥 Sala activa: "+guests.size()+" en sala",
             "💬 Chat de la sala","▶ Seguir jugando","🚪 Salir"}; }
@@ -522,7 +594,7 @@ public class EmulatorActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(8);
             b.setLayoutParams(lp);
             b.setOnClickListener(v->{ hideDrawerKeepPause();
-                if(guest){ if(w==1)chatDialog(); else if(w==2)finish(); }
+                if(guest){ if(w==1)editControlsDialog(); else if(w==2)chatDialog(); else if(w==3)finish(); }
                 else onMenuItem(w); });
             drawerItems.addView(b); }
         openDrawerVisual(false);
@@ -550,13 +622,14 @@ public class EmulatorActivity extends Activity {
             else if(w==9){ int st=(ctrlStyle()+1)%MainActivity.CTRL_STYLES.length;
                 prefs.edit().putInt("ctrlstyle",st).apply(); buildUi(); showMenu();
                 toast("🎮 Controles: "+MainActivity.CTRL_STYLES[st]); }
-            else if(w==10){ capture(false); menuOpen=false; syncPause(); }
-            else if(w==11){ capture(true); menuOpen=false; syncPause(); }
-            else if(w==12){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
-            else if(w==13){ startMp4(); menuOpen=false; syncPause(); }
-            else if(w==14){ if(server==null){createRoomDialog();} else roomMenu(); }
-            else if(w==15){ chatDialog(); }
-            else if(w==16){ menuOpen=false; syncPause(); }
+            else if(w==10){ editControlsDialog(); }
+            else if(w==11){ capture(false); menuOpen=false; syncPause(); }
+            else if(w==12){ capture(true); menuOpen=false; syncPause(); }
+            else if(w==13){ gifFrames=Collections.synchronizedList(new ArrayList<>()); menuOpen=false; syncPause(); toast("🎞 Grabando GIF 5 s…"); }
+            else if(w==14){ startMp4(); menuOpen=false; syncPause(); }
+            else if(w==15){ if(server==null){createRoomDialog();} else roomMenu(); }
+            else if(w==16){ chatDialog(); }
+            else if(w==17){ menuOpen=false; syncPause(); }
             else finish();
     }
     File stateFile(int slot){ return new File(statesDir,game.getName()+".state"+slot); }

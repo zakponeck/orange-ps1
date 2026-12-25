@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.12.2
+- **✏️ Editar controles: ocultar/mostrar botón por botón** (☰ en partida → Editar controles): cruceta ▲◀▶▼, △□○✕, L1/L2/R1/R2, SELECT, START y sticks L3/R3, cada uno con su interruptor 👁 Visible / 🚫 Oculto, contador de ocultos y **Mostrar todos**. Mientras editas, los ocultos se ven como fantasma al 25 % para saber dónde están; jugando no se dibujan ni reciben toques. Se guarda **por juego** (vertical y horizontal, cualquier estilo) y al mostrar un botón vuelve a su **sitio y tamaño exactos**, sin mover a los demás. El botón ☰ Menú nunca se puede ocultar.
+- Sin cambios en audio/ZIP/CUE de v1.12.1: ZIP sin duplicar, BIN+CUE enlazado sin copiar y música CD-DA/XA siguen igual (pendiente re-probar en el teléfono la música de menú/historia de Pac-Man con BIN+CUE).
+
 ## v1.12.1
 - **🎵 CUE sin copiar con música CD:** al añadir una carpeta sin copiar, si contiene `.cue` + sus `.bin`, Orange registra el CUE (no los BIN sueltos) y enlaza cada pista por descriptor SAF mediante un CUE temporal con rutas `/proc/self/fd/N`. Así suenan las pistas CD-DA (música de menú e historia de Pac-Man World) sin duplicar archivos. También funciona eligiendo el `.cue` y todos sus `.bin` a la vez en "Elegir archivo(s)". Toast de confirmación con nº de pistas de audio.
 - Importante: un `.bin`/`.iso` suelto sin CUE no contiene pistas de audio; usa BIN+CUE, CHD o ZIP con CUE.
