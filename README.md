@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.13.0
+- **⚡ Perfiles de rendimiento (global en Ajustes y por juego en 🎛):** Equilibrado C75, Ligero tipo ePSXe, Calidad 2x+CRT, **Ultra ligero 256 MB** (1x, CD read-ahead chico, buffer de audio chico, frame buffer chico, rebobinado cada 30 s y máximo 3 puntos, frameskip auto solo si el audio se queda sin datos), **720p suave** y **1080p suave** buscando 60 FPS (2x NEON interno + presentación bilineal a 720/1080 de alto con CRT suave y frameskip auto de guarda). El HUD muestra el perfil activo junto a FPS/únicos.
+- **Honesto:** PCSX ReARMed renderiza máximo 2x NEON; 720/1080 es presentación suave/supersampling para que se vea menos pixelado, no render nativo 1080p ni PGXP/Vulkan tipo DuckStation. En pantallas 720p el perfil 1080p suaviza por supersampling pero gasta más; si baja de 60, usa 720p o Ligero. Compilado no es probado: falta la prueba en el realme C75 (Pac-Man CUE multitrack en 256 MB, 720p y 1080p, música y FPS únicos).
+
 ## v1.12.4
 - **🎵 Carpeta CUE multitrack abre en sitio (Pac-Man World):** al elegir la carpeta descomprimida sin copiar, la entrada se registraba pero al Jugar salia "No se pudo abrir en sitio". Causa: el nucleo reabria cada pista por la ruta `/proc/self/fd/N` y Android no deja reabrir asi un descriptor SAF de la tarjeta SD (el permiso es del proveedor de archivos, no de la app). Ahora el nucleo reutiliza el descriptor ya concedido con `dup()` (parche Orange en el VFS de PCSX ReARMed, aplicado en `build.sh`), sin duplicar archivos y con la musica de menu/historia de las pistas CD.
 - **Respaldo automatico:** si aun asi el nucleo rechazara abrir en sitio, Orange copia solo el CUE y sus pistas a la cache temporal con sus nombres reales, juega desde ahi y lo borra al salir; la biblioteca sigue sin duplicar y tu carpeta no se toca. Borrar cache en Android tambien lo libera.

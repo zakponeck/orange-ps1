@@ -325,8 +325,9 @@ public class MainActivity extends Activity {
         startActivity(i); }
 
     void settings(){ content.addView(tv("⚙️ Ajustes",24,TXT,true)); spacer(10);
-        toggle("⚡ Rendimiento ligero tipo ePSXe", "perf_epsxe", true, "1x sin 2x ni filtros, frameskip auto real, GPU/SPU en hilo y audio ligero. Apágalo para calidad; el perfil por juego manda.");
-        toggle("Mejora de resolución 2x (NEON)", "enhance", false, "Más nítido; si baja FPS, apágalo. No aplica con rendimiento ligero.");
+        profileChoice();
+        content.addView(tv("Perfiles: 256 MB ultra ligero (1x, buffers chicos, rebobinado espaciado), Ligero ePSXe, Equilibrado C75, Calidad 2x+CRT, 720p suave y 1080p suave buscando 60 FPS. Honesto: PCSX ReARMed renderiza máximo 2x NEON; 720/1080 es presentación suave bilineal (menos pixelado), no render nativo 1080p tipo DuckStation. El perfil por juego manda sobre el global.",13,MUT,false)); spacer(10);
+        toggle("Mejora de resolución 2x (NEON)", "enhance", false, "Solo manda en Equilibrado; Calidad/720p/1080p ya la activan y Ligero/256 MB la apagan.");
         toggle("Dithering", "dither", true, "Tramado clásico PS1.");
         toggle("Saltar frames automático", "frameskip", false, "Ayuda en juegos pesados.");
         toggle("Vibración al tocar botones", "vibrate", true, "");
@@ -343,7 +344,7 @@ public class MainActivity extends Activity {
         content.addView(tv("ZIP sin duplicar: tu ZIP original no se copia ni se descomprime en datos; al jugar solo ese juego va a cache temporal y se borra al salir. Borrar cache en Android si lo libera. Los juegos importados copiando de antes siguen en datos hasta que los borres de la biblioteca.",13,MUT,false)); spacer(10);
         choice("Filtro de pantalla", "filter", new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"});
         choice("Aspecto de pantalla", "aspect", new String[]{"Original (4:3 aprox.)","Pantalla completa","Centrado sin estirar"});
-        content.addView(tv("Gráficos honestos: PCSX ReARMed no ofrece PGXP, Vulkan ni upscaling tipo DuckStation; Orange ofrece mejora 2x NEON, filtros CRT/scanlines y aspecto. No se finge lo que el núcleo no hace.",13,MUT,false)); spacer(10);
+        content.addView(tv("Gráficos honestos: PCSX ReARMed no ofrece PGXP, Vulkan ni render nativo 1080p tipo DuckStation; Orange ofrece mejora interna 2x NEON, presentación suave 720p/1080p, filtros CRT/scanlines y aspecto. No se finge lo que el núcleo no hace.",13,MUT,false)); spacer(10);
         toggle("Rebobinar (guardar puntos cada 3 s)", "rewind", true, "En el menú de partida: ⏪ Rebobinar.");
         content.addView(tv("♿ Accesibilidad y mando",18,TXT,true)); spacer(8);
         toggle("Botones grandes en biblioteca", "big_ui", false, "Texto y botones más grandes. Reabre Ajustes para verlo en todo.");
@@ -359,6 +360,20 @@ public class MainActivity extends Activity {
         Button bios=btn("💾 Importar BIOS propia",true); bios.setOnClickListener(v->pickBios()); content.addView(bios); spacer(10);
         content.addView(tv(biosStatus()+"\nCarpeta: "+systemDir.getAbsolutePath(),13,MUT,false));
     }
+    static final String[] PROFILE_NAMES={"","Equilibrado C75","Ligero tipo ePSXe","Calidad (2x + CRT)","Ultra ligero 256 MB","720p suave · meta 60 FPS","1080p suave · meta 60 FPS"};
+    int globalProfile(){ int p=prefs.getInt("perf_profile",-1); if(p>=1)return Math.min(p,6);
+        return prefs.getBoolean("perf_epsxe",true)?2:1; }
+    void profileChoice(){ Button b=btn("⚡ Perfil de rendimiento: "+PROFILE_NAMES[globalProfile()],true);
+        b.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("⚡ Perfil de rendimiento (global)")
+            .setItems(new String[]{"Equilibrado C75: 1x/2x a tu ajuste, sin saltar frames",
+                "Ligero tipo ePSXe: 1x, frameskip auto, audio ligero, sin filtros",
+                "Calidad: 2x NEON + CRT suave (puede bajar FPS)",
+                "Ultra ligero 256 MB: 1x, buffers chicos, rebobinado cada 30 s, meta 60 FPS",
+                "720p suave: 2x NEON + presentación 720p bilineal + CRT suave, meta 60 FPS",
+                "1080p suave: 2x NEON + presentación 1080p bilineal + CRT suave, meta 60 FPS"},
+                (d,w)->{ int p=w+1; prefs.edit().putInt("perf_profile",p)
+                    .putBoolean("perf_epsxe",p==2||p==4).apply(); refresh(); }).show());
+        content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void toggle(String label,String key,boolean def,String sub){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(grad(PANEL,0xFF2C2244,24)); row.setPadding(20,16,20,16);
@@ -375,7 +390,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.12.4\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.13.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -650,15 +665,16 @@ public class MainActivity extends Activity {
         SharedPreferences.Editor e=prefs.edit(); e.putInt("profile_"+g,profile);
         if(profile==0){ e.putInt("pg_enhance_"+g,-1).putInt("pg_frameskip_"+g,-1).putInt("pg_filter_"+g,-1); }
         else if(profile==1){ e.putInt("pg_enhance_"+g,0).putInt("pg_frameskip_"+g,0).putInt("pg_filter_"+g,0); }
-        else if(profile==2){ e.putInt("pg_enhance_"+g,0).putInt("pg_frameskip_"+g,1).putInt("pg_filter_"+g,0); }
+        else if(profile==2||profile==4){ e.putInt("pg_enhance_"+g,0).putInt("pg_frameskip_"+g,1).putInt("pg_filter_"+g,0); }
+        else if(profile>=5){ e.putInt("pg_enhance_"+g,1).putInt("pg_frameskip_"+g,1).putInt("pg_filter_"+g,1); }
         else { e.putInt("pg_enhance_"+g,1).putInt("pg_frameskip_"+g,0).putInt("pg_filter_"+g,1); }
         e.apply(); }
     void perGameMenu(File f){ String g=f.getName();
         String[] labels={"Mejora 2x","Saltar frames","Sticks visibles","Tamaño controles","Mando","Filtro pantalla"};
         String[] keys={"enhance","frameskip","sticks","ctrlsize","pad","filter"};
-        String[] profiles={"Global (sin perfil)","Equilibrado C75","Ligero tipo ePSXe","Calidad (2x + CRT)"};
+        String[] profiles={"Global (sin perfil)","Equilibrado C75","Ligero tipo ePSXe","Calidad (2x + CRT)","Ultra ligero 256 MB","720p suave 60","1080p suave 60"};
         String[] items=new String[labels.length+1];
-        items[0]="⚡ Perfil: "+profiles[Math.min(prefs.getInt("profile_"+g,0),3)];
+        items[0]="⚡ Perfil: "+profiles[Math.min(prefs.getInt("profile_"+g,0),6)];
         for(int i=0;i<labels.length;i++){ int v=prefs.getInt("pg_"+keys[i]+"_"+g,-1);
             String[] ctrl={"Normal","Grande","Pequeño"}, pad={"DualShock","Estándar","Analógico"},
                      filt={"Ninguno","CRT suave","CRT fuerte","Scanlines"};
@@ -666,7 +682,10 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("🎛 Ajustes · "+pretty(f)).setItems(items,(d,w)->{
             if(w==0){ new AlertDialog.Builder(this).setTitle("⚡ Perfil para este juego")
                 .setItems(new String[]{"Global (sin perfil)","Equilibrado C75: sin 2x, sin saltar frames",
-                    "Ligero tipo ePSXe: 1x, frameskip auto, audio ligero, sin filtros","Calidad: 2x + CRT suave (puede bajar FPS)"},
+                    "Ligero tipo ePSXe: 1x, frameskip auto, audio ligero, sin filtros","Calidad: 2x + CRT suave (puede bajar FPS)",
+                    "Ultra ligero 256 MB: 1x, buffers chicos, meta 60 FPS",
+                    "720p suave: 2x + presentación 720p, meta 60 FPS",
+                    "1080p suave: 2x + presentación 1080p, meta 60 FPS"},
                     (a,b)->{ applyProfile(f,b); perGameMenu(f); }).show(); return; }
             int k=w-1; int v=prefs.getInt("pg_"+keys[k]+"_"+g,-1); int max=k<3?1:(k==5?3:2);
             v++; if(v>max)v=-1; prefs.edit().putInt("pg_"+keys[k]+"_"+g,v).apply(); perGameMenu(f); })
