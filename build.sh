@@ -15,6 +15,48 @@ fi
 echo "PCSX ReARMed $(git -C "$WORK/pcsx" rev-parse HEAD)"
 cp "$WORK/pcsx/COPYING" app/src/main/assets/LICENSE-PCSX-ReARMed.txt
 
+# Parche Orange (v1.12.4): abrir /proc/self/fd/N con dup() en vez de
+# reabrir la ruta. En Android, un descriptor SAF de la tarjeta SD no se
+# puede reabrir por /proc/self/fd/N (el permiso es del proveedor, no de
+# la app) y el CUE multitrack "sin copiar" fallaba al cargar aunque las
+# pistas estuvieran enlazadas. dup() reutiliza el descriptor ya concedido.
+python3 - "$WORK/pcsx/deps/libretro-common/vfs/vfs_implementation.c" <<'PYEOF'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]); s = p.read_text()
+if "orange_dup_fd" in s:
+    if "*endp == '" + chr(0) + "'" in s:
+        p.write_text(s.replace("*endp == '" + chr(0) + "'", "*endp == 0"))
+        print("parche dup(fd) ya aplicado (NUL corregido)")
+    else:
+        print("parche dup(fd) ya aplicado")
+else:
+    old = """         default:
+            if (!(fp = (FILE*)fopen_utf8(path, mode_str)))"""
+    new = """         default:
+            fp = NULL;
+#if !defined(_WIN32)
+            /* Orange PS1: /proc/self/fd/N -> dup() del descriptor SAF */
+            if (path && mode == RETRO_VFS_FILE_ACCESS_READ
+                  && strncmp(path, "/proc/self/fd/", 14) == 0) {
+               char *endp = NULL;
+               long orange_fd = strtol(path + 14, &endp, 10);
+               if (endp && *endp == 0 && orange_fd >= 0) {
+                  int orange_dup_fd = dup((int)orange_fd);
+                  if (orange_dup_fd >= 0) {
+                     lseek(orange_dup_fd, 0, SEEK_SET);
+                     fp = fdopen(orange_dup_fd, mode_str);
+                     if (!fp)
+                        close(orange_dup_fd);
+                  }
+               }
+            }
+#endif
+            if (!fp && !(fp = (FILE*)fopen_utf8(path, mode_str)))"""
+    assert old in s, "no se encontro el fopen por defecto en vfs_implementation.c"
+    p.write_text(s.replace(old, new, 1))
+    print("parche dup(fd) aplicado a vfs_implementation.c")
+PYEOF
+
 # REUSE_LIBS=1: reutiliza libpcsx/liborange ya compiladas en .build/apk/lib
 # REUSE_CORE=1: reutiliza solo libpcsx y recompila el puente Orange
 if [ "${REUSE_CORE:-}" = "1" ]; then

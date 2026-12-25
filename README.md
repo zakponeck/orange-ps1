@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.12.4
+- **🎵 Carpeta CUE multitrack abre en sitio (Pac-Man World):** al elegir la carpeta descomprimida sin copiar, la entrada se registraba pero al Jugar salia "No se pudo abrir en sitio". Causa: el nucleo reabria cada pista por la ruta `/proc/self/fd/N` y Android no deja reabrir asi un descriptor SAF de la tarjeta SD (el permiso es del proveedor de archivos, no de la app). Ahora el nucleo reutiliza el descriptor ya concedido con `dup()` (parche Orange en el VFS de PCSX ReARMed, aplicado en `build.sh`), sin duplicar archivos y con la musica de menu/historia de las pistas CD.
+- **Respaldo automatico:** si aun asi el nucleo rechazara abrir en sitio, Orange copia solo el CUE y sus pistas a la cache temporal con sus nombres reales, juega desde ahi y lo borra al salir; la biblioteca sigue sin duplicar y tu carpeta no se toca. Borrar cache en Android tambien lo libera.
+
 ## v1.12.3
 - **🎵 BIN+CUE multitrack (Pac-Man World):** un `.cue` importado solo (sin su Track 01 y pistas BIN de audio) ya no da el error generico "No se pudo abrir": al tocar Jugar, Orange detecta cuantas pistas faltan y ofrece repararlo eligiendo la carpeta descomprimida sin copiar (enlaza CUE + todas las pistas, musica de menu/historia, sin duplicar) o importando CUE + todos sus BIN a la vez. Importar copiando ya no acepta un CUE huerfano ni renombra archivos a " (2)" (rompia las referencias FILE del CUE); reimportar reemplaza con nombre exacto. Al registrar la carpeta completa se quita la entrada CUE rota duplicada.
 - Fusionar la ROM: si, a **CHD** (un solo archivo, conserva pistas CD) o a un solo BIN+CUE; ISO/IMG suelto pierde las pistas de audio.

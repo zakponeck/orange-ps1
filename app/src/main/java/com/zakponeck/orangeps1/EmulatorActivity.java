@@ -20,6 +20,7 @@ public class EmulatorActivity extends Activity {
     String gameUri; android.os.ParcelFileDescriptor gameFd;
     final List<android.os.ParcelFileDescriptor> trackFds=new ArrayList<>(); File tempCue;
     File zipTempDir; String loadPathOverride;
+    boolean cueCacheFallback=false; // ya se reintento CUE multitrack desde cache temporal
     final java.util.concurrent.ConcurrentLinkedQueue<Runnable> nativeQueue=new java.util.concurrent.ConcurrentLinkedQueue<>();
     final boolean[] guestSlots=new boolean[4];
     java.util.concurrent.ExecutorService guestSender, frameSender;
@@ -455,6 +456,46 @@ public class EmulatorActivity extends Activity {
     void deleteTree(File f){ if(f==null||!f.exists())return;
         if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
         f.delete(); }
+    // Respaldo CUE multitrack: si abrir en sitio por descriptor SAF falla
+    // (algunas tarjetas SD no dejan reabrir /proc/self/fd/N), se copian SOLO
+    // el CUE y sus pistas a la cache temporal con sus nombres reales, se
+    // juega desde ahi con la musica CD completa y se borra al salir. La
+    // biblioteca sigue sin duplicar: nada queda en datos de la app.
+    void startCueCacheFallback(){
+        hud.setText("🎵 Preparando CUE multitrack en cache temporal…");
+        toast("🎵 No abrio en sitio: preparo el CUE y sus pistas en cache temporal (se borra al salir, tu carpeta no se toca)");
+        new Thread(()->{ try{ File f=extractCueCacheTemp();
+                loadPathOverride=f.getAbsolutePath();
+                runOnUiThread(this::startEmu);
+            }catch(Exception e){ runOnUiThread(()->{ toast("No se pudo preparar el CUE multitrack: "+e.getMessage()
+                +". Revisa que la carpeta descomprimida siga en su sitio y tenga espacio libre."); finish(); }); } }).start(); }
+    File extractCueCacheTemp()throws Exception{
+        String txt=readCueText(Uri.parse(gameUri)); if(txt==null)throw new Exception("no se pudo leer el CUE");
+        Map<String,String> uris=CueMap.load(this,gameUri);
+        if(uris.isEmpty())throw new Exception("CUE sin pistas enlazadas; vuelve a elegir la carpeta sin copiar");
+        // nombres reales tal como los referencia el CUE (FILE "...")
+        Map<String,String> real=new HashMap<>();
+        for(String ref:CueMap.fileRefs(txt)) real.put(ref.toLowerCase(Locale.ROOT),ref);
+        File root=new File(getCacheDir(),"cuegame"); root.mkdirs();
+        // limpiar temporales viejos de sesiones anteriores
+        File[] old=root.listFiles();
+        if(old!=null)for(File f:old) if(f.isDirectory())deleteTree(f);
+        zipTempDir=new File(root,"g"+System.currentTimeMillis()); zipTempDir.mkdirs();
+        long total=0; byte[] buf=new byte[1<<16];
+        for(Map.Entry<String,String> e:uris.entrySet()){
+            String name=real.get(e.getKey());
+            if(name==null)name=new File(e.getKey()).getName();
+            File dst=new File(zipTempDir,name);
+            try(InputStream in=getContentResolver().openInputStream(Uri.parse(e.getValue()));
+                OutputStream out=new FileOutputStream(dst)){
+                if(in==null)throw new Exception("sin acceso a "+name);
+                int n; while((n=in.read(buf))>0){ total+=n;
+                    if(total>8L*1024*1024*1024)throw new Exception("juego demasiado grande");
+                    out.write(buf,0,n); } } }
+        // CUE original con sus FILE de nombre real, junto a las pistas
+        File cue=new File(zipTempDir,game.getName());
+        try(OutputStream os=new FileOutputStream(cue)){ os.write(txt.getBytes("UTF-8")); }
+        return cue; }
     void startEmu(){
         String core=new File(getApplicationInfo().nativeLibraryDir,"libpcsx.so").getAbsolutePath();
         applyOptions();
@@ -508,6 +549,10 @@ public class EmulatorActivity extends Activity {
                     Native.unload(); finish(); return; }
             }catch(Exception ignored){} }
         if(!Native.loadGame(loadPath)){
+            // CUE multitrack sin copiar que el nucleo rechazo en sitio:
+            // reintentar una vez desde cache temporal con nombres reales.
+            if(cueInPlace&&!cueCacheFallback){ cueCacheFallback=true;
+                Native.unload(); startCueCacheFallback(); return; }
             toast(gameUri!=null?"No se pudo abrir en sitio. Revisa que el archivo/ZIP original siga en su carpeta."
                 :"No se pudo abrir el juego. Revisa BIOS y formato (ISO/BIN+CUE/CHD/PBP).");
             Native.unload(); finish(); return; }
