@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.13.1
+- **🛡️ Endurecimiento de framebuffer y sala WiFi:** la asignación del framebuffer valida tamaños y maneja falta de memoria sin tumbar el juego; la sala WiFi admite máximo 8 invitados, con timeout de conexión y mensajes, contraseña y controles validados (tamaño y rangos).
+- **Honesto:** es una versión de estabilidad/seguridad sobre v1.13.0; no promete más FPS ni funciones nuevas. Compilado no es probado: falta la prueba en el realme C75 (instalar encima, Pac-Man CUE multitrack con audio, perfiles y sala WiFi si se puede).
+
 ## v1.13.0
 - **⚡ Perfiles de rendimiento (global en Ajustes y por juego en 🎛):** Equilibrado C75, Ligero tipo ePSXe, Calidad 2x+CRT, **Ultra ligero 256 MB** (1x, CD read-ahead chico, buffer de audio chico, frame buffer chico, rebobinado cada 30 s y máximo 3 puntos, frameskip auto solo si el audio se queda sin datos), **720p suave** y **1080p suave** buscando 60 FPS (2x NEON interno + presentación bilineal a 720/1080 de alto con CRT suave y frameskip auto de guarda). El HUD muestra el perfil activo junto a FPS/únicos.
 - **Honesto:** PCSX ReARMed renderiza máximo 2x NEON; 720/1080 es presentación suave/supersampling para que se vea menos pixelado, no render nativo 1080p ni PGXP/Vulkan tipo DuckStation. En pantallas 720p el perfil 1080p suaviza por supersampling pero gasta más; si baja de 60, usa 720p o Ligero. Compilado no es probado: falta la prueba en el realme C75 (Pac-Man CUE multitrack en 256 MB, 720p y 1080p, música y FPS únicos).
