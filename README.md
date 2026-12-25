@@ -5,6 +5,10 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.12.1
+- **🎵 CUE sin copiar con música CD:** al añadir una carpeta sin copiar, si contiene `.cue` + sus `.bin`, Orange registra el CUE (no los BIN sueltos) y enlaza cada pista por descriptor SAF mediante un CUE temporal con rutas `/proc/self/fd/N`. Así suenan las pistas CD-DA (música de menú e historia de Pac-Man World) sin duplicar archivos. También funciona eligiendo el `.cue` y todos sus `.bin` a la vez en "Elegir archivo(s)". Toast de confirmación con nº de pistas de audio.
+- Importante: un `.bin`/`.iso` suelto sin CUE no contiene pistas de audio; usa BIN+CUE, CHD o ZIP con CUE.
+
 ## v1.12.0
 - **🎵 Música de menú e historia Pac-Man, causa raíz real:** en el código del núcleo (`cdrom.c`) `Config.Cdda/Config.Xa` son banderas de **apagado** (1 = no reproducir CD-DA / saltar XA; 0 = música ON). La opción correcta es `nocdaudio/noxadecoding = enabled`; v1.10.0/v1.11.0 las pusieron en `disabled` creyendo lo contrario y dejaron solo efectos SPU (cursor) sin música. Corregido y documentado en el código para no repetirlo.
 - **🔇 SPU sin hilo siempre** (defecto del núcleo): el hilo SPU puede perder/glitchear audio XA/CD-DA de menús e historia; el resto del perfil ligero tipo ePSXe se mantiene.
