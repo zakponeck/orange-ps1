@@ -354,7 +354,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.12.0\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.12.1\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
 
     void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -374,16 +374,23 @@ public class MainActivity extends Activity {
         if(req==41){ List<Uri> us=new ArrayList<>();
             if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) us.add(data.getClipData().getItemAt(i).getUri());
             else if(data.getData()!=null) us.add(data.getData());
-            int ok=0,skip=0; for(Uri u:us){ String name=queryName(u);
+            int ok=0,skip=0; Map<String,Uri> sibs=new HashMap<>(); Set<String> usedU=new HashSet<>();
+            for(Uri u:us) sibs.put(queryName(u).toLowerCase(Locale.ROOT),u);
+            for(Uri u:us){ String name=queryName(u);
+                if(name.toLowerCase(Locale.ROOT).endsWith(".cue")){
+                    try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
+                    for(Uri t:sibs.values()) try{ getContentResolver().takePersistableUriPermission(t,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
+                    if(registerCueNoCopy(name,u,sibs,usedU)>0)ok++; else skip++; continue; }
                 if(name.toLowerCase(Locale.ROOT).endsWith(".zip")){
                     try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
                     final Uri zu=u; new Thread(()->{ int n=0; try{n=registerZip(zu);}catch(Exception e){}
                         final int nn=n; runOnUiThread(()->{ Toast.makeText(this,nn+" juego(s) del ZIP, sin duplicar",Toast.LENGTH_LONG).show(); refresh(); }); }).start();
                     continue; }
                 if(!noCopyOk(name)){ skip++; continue; }
+                if(usedU.contains(u.toString()))continue;
                 try{ getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
                 saveExternal(name,u.toString(),querySize(u)); ok++; }
-            Toast.makeText(this,ok+" añadido(s) sin copiar"+(skip>0?" · "+skip+" no sirve sin copiar (CUE/M3U suelto: impórtalo copiando o en ZIP)":""),Toast.LENGTH_LONG).show();
+            Toast.makeText(this,ok+" añadido(s) sin copiar"+(skip>0?" · "+skip+" no sirve sin copiar (CUE sin todas sus pistas BIN elegidas a la vez, o M3U suelto)":""),Toast.LENGTH_LONG).show();
             refresh(); return; }
         if(req==40&&data.getData()!=null){ final Uri tree=data.getData();
             try{ getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION); }catch(Exception e){}
@@ -391,7 +398,7 @@ public class MainActivity extends Activity {
             new Thread(()->{ int[] r={0,0};
                 scanTreeNoCopy(tree,android.provider.DocumentsContract.getTreeDocumentId(tree),0,r);
                 runOnUiThread(()->{ Toast.makeText(this,r[0]+" juego(s) de la carpeta, sin copiar"
-                    +(r[1]>0?" · "+r[1]+" CUE/M3U suelto no va sin copiar":""),Toast.LENGTH_LONG).show(); refresh(); }); }).start();
+                    +(r[1]>0?" · "+r[1]+" CUE incompleto/M3U sin copiar":""),Toast.LENGTH_LONG).show(); refresh(); }); }).start();
             return; }
         List<Uri> uris=new ArrayList<>();
         if(data.getClipData()!=null) for(int i=0;i<data.getClipData().getItemCount();i++) uris.add(data.getClipData().getItemAt(i).getUri());
@@ -414,25 +421,51 @@ public class MainActivity extends Activity {
     long querySize(Uri u){ try(Cursor c=getContentResolver().query(u,null,null,null,null)){
             if(c!=null&&c.moveToFirst()){ int i=c.getColumnIndex(OpenableColumns.SIZE);
                 if(i>=0&&!c.isNull(i))return c.getLong(i); } }catch(Exception e){} return 0; }
+    String readTextUri(Uri u){ try(InputStream in=getContentResolver().openInputStream(u);
+            java.io.ByteArrayOutputStream bo=new java.io.ByteArrayOutputStream()){
+            byte[] b=new byte[8192]; int n,t=0; while(in!=null&&(n=in.read(b))>0){ t+=n; if(t>262144)return null; bo.write(b,0,n); }
+            return bo.toString("UTF-8"); }catch(Exception e){ return null; } }
+    void removeExternalUri(String uri){ Set<String> set=new HashSet<>(prefs.getStringSet("ext_games",new HashSet<>()));
+        set.removeIf(r->r.split("\n",3).length>1&&r.split("\n",3)[1].equals(uri));
+        prefs.edit().putStringSet("ext_games",set).apply(); }
+    /** Registra un CUE sin copiar enlazando sus pistas (nombre->uri). Devuelve cuántos FILE enlazó, o -1 si faltan. */
+    int registerCueNoCopy(String cueName,Uri cueUri,Map<String,Uri> siblings,Set<String> used){
+        String txt=readTextUri(cueUri); if(txt==null)return -1;
+        List<String> refs=CueMap.fileRefs(txt); if(refs.isEmpty())return -1;
+        Map<String,String> map=new LinkedHashMap<>();
+        for(String n:refs){ Uri t=siblings.get(n.toLowerCase(Locale.ROOT)); if(t==null)return -1; map.put(n.toLowerCase(Locale.ROOT),t.toString()); }
+        try{ CueMap.save(this,cueUri.toString(),map); }catch(Exception e){ return -1; }
+        long total=0; for(String u:map.values()) total+=querySize(Uri.parse(u));
+        for(String u:map.values()){ used.add(u); removeExternalUri(u); }
+        saveExternal(cueName,cueUri.toString(),total); return refs.size(); }
     void scanTreeNoCopy(Uri tree,String docId,int depth,int[] r){
         if(depth>4||r[0]+r[1]>1000)return;
         Uri children=android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree,docId);
+        List<String[]> ents=new ArrayList<>();
         try(Cursor c=getContentResolver().query(children,new String[]{
                 android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
                 android.provider.DocumentsContract.Document.COLUMN_SIZE},null,null,null)){
             if(c==null)return;
-            while(c.moveToNext()){ String id=c.getString(0),name=c.getString(1),mime=c.getString(2);
-                if(android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime))
-                    scanTreeNoCopy(tree,id,depth+1,r);
-                else if(name!=null){ String l=name.toLowerCase(Locale.ROOT);
-                    if(noCopyOk(name)){ Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
-                        saveExternal(name,doc.toString(),c.isNull(3)?0:c.getLong(3)); r[0]++; }
-                    else if(l.endsWith(".zip")){ Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
-                        try{ r[0]+=registerZip(doc); }catch(Exception e){} }
-                    else if(l.endsWith(".cue")||l.endsWith(".m3u")||l.endsWith(".toc")) r[1]++; } }
-        }catch(Exception e){} }
+            while(c.moveToNext()) ents.add(new String[]{c.getString(0),c.getString(1),c.getString(2),c.isNull(3)?"0":String.valueOf(c.getLong(3))});
+        }catch(Exception e){ return; }
+        // 1) CUE de esta carpeta: enlaza sus pistas para que suene la musica CD
+        Map<String,Uri> sib=new HashMap<>(); Set<String> used=new HashSet<>();
+        for(String[] e:ents) if(e[1]!=null&&!android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(e[2]))
+            sib.put(e[1].toLowerCase(Locale.ROOT),android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,e[0]));
+        for(String[] e:ents){ if(e[1]==null||!e[1].toLowerCase(Locale.ROOT).endsWith(".cue"))continue;
+            Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,e[0]);
+            if(registerCueNoCopy(e[1],doc,sib,used)>0)r[0]++; else r[1]++; }
+        // 2) resto de archivos
+        for(String[] e:ents){ String id=e[0],name=e[1],mime=e[2];
+            if(android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)){ scanTreeNoCopy(tree,id,depth+1,r); continue; }
+            if(name==null)continue; String l=name.toLowerCase(Locale.ROOT);
+            Uri doc=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,id);
+            if(used.contains(doc.toString()))continue;
+            if(noCopyOk(name)){ saveExternal(name,doc.toString(),Long.parseLong(e[3])); r[0]++; }
+            else if(l.endsWith(".zip")){ try{ r[0]+=registerZip(doc); }catch(Exception ex){} }
+            else if(l.endsWith(".m3u")||l.endsWith(".toc")) r[1]++; } }
     // ZIP sin duplicar (como My Boy/DraStic): se indexan las entradas sin
     // descomprimir nada a datos; referencias ligeras uri|ZIP|entrada. Al
     // jugar, EmulatorActivity descomprime solo ese juego a cache temporal.

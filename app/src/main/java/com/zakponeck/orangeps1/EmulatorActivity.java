@@ -18,6 +18,7 @@ public class EmulatorActivity extends Activity {
     File game, systemDir, saveDir, statesDir;
     volatile boolean running=false, paused=false, menuOpen=false, emuStarted=false, lifecyclePaused=false;
     String gameUri; android.os.ParcelFileDescriptor gameFd;
+    final List<android.os.ParcelFileDescriptor> trackFds=new ArrayList<>(); File tempCue;
     File zipTempDir; String loadPathOverride;
     final java.util.concurrent.ConcurrentLinkedQueue<Runnable> nativeQueue=new java.util.concurrent.ConcurrentLinkedQueue<>();
     final boolean[] guestSlots=new boolean[4];
@@ -376,6 +377,10 @@ public class EmulatorActivity extends Activity {
             File cue=new File(zipTempDir,target.getName().substring(0,target.getName().length()-4)+".cue");
             if(cue.exists())target=cue; }
         return target; }
+    String readCueText(Uri u){ try(InputStream in=getContentResolver().openInputStream(u);
+            java.io.ByteArrayOutputStream bo=new java.io.ByteArrayOutputStream()){
+            byte[] b=new byte[8192]; int n,t=0; while(in!=null&&(n=in.read(b))>0){ t+=n; if(t>262144)return null; bo.write(b,0,n); }
+            return bo.toString("UTF-8"); }catch(Exception e){ return null; } }
     void deleteTree(File f){ if(f==null||!f.exists())return;
         if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
         f.delete(); }
@@ -396,7 +401,26 @@ public class EmulatorActivity extends Activity {
         else if(gameUri!=null&&loadPathOverride==null
                 &&game.getName().toLowerCase(Locale.ROOT).endsWith(".bin"))
             toast("⚠ BIN sin copiar y sin CUE: la música CD (menú/historia) puede no sonar. Mejor BIN+CUE en ZIP o CHD.");
-        if(loadPathOverride==null&&gameUri!=null){ // sin copiar: se lee en sitio por el descriptor SAF
+        boolean cueInPlace=loadPathOverride==null&&gameUri!=null&&!gameUri.contains("|ZIP|")
+            &&game.getName().toLowerCase(Locale.ROOT).endsWith(".cue");
+        if(cueInPlace){ // CUE sin copiar: CUE temporal con FILE -> /proc/self/fd/N de cada pista
+            try{ String txt=readCueText(Uri.parse(gameUri)); if(txt==null)throw new Exception("no se pudo leer el CUE");
+                Map<String,String> uris=CueMap.load(this,gameUri); Map<String,String> paths=new HashMap<>();
+                for(Map.Entry<String,String> e:uris.entrySet()){
+                    android.os.ParcelFileDescriptor pf=getContentResolver().openFileDescriptor(Uri.parse(e.getValue()),"r");
+                    if(pf==null)throw new Exception("sin acceso a "+e.getKey());
+                    trackFds.add(pf); paths.put(e.getKey(),"/proc/self/fd/"+pf.getFd()); }
+                String out=CueMap.rewrite(txt,paths); if(out==null)throw new Exception("faltan pistas del CUE");
+                File cd=new File(getCacheDir(),"cuegame"); cd.mkdirs();
+                tempCue=new File(cd,"c"+System.currentTimeMillis()+".cue");
+                try(OutputStream os=new FileOutputStream(tempCue)){ os.write(out.getBytes("UTF-8")); }
+                loadPath=tempCue.getAbsolutePath();
+                int nAud=0; for(String ln:out.split("\n")) if(ln.contains("AUDIO"))nAud++;
+                toast("🎵 CUE enlazado: "+paths.size()+" archivo(s), "+nAud+" pista(s) de audio");
+            }catch(Exception e){ toast("No se pudo abrir el CUE sin copiar ("+e.getMessage()
+                +"). Vuelve a añadir la carpeta con 🗂 Elegir carpeta sin copiar.");
+                Native.unload(); finish(); return; } }
+        else if(loadPathOverride==null&&gameUri!=null){ // sin copiar: se lee en sitio por el descriptor SAF
             try{ gameFd=getContentResolver().openFileDescriptor(Uri.parse(gameUri),"r");
                 if(gameFd==null)throw new Exception("sin acceso");
                 loadPath="/proc/self/fd/"+gameFd.getFd();
@@ -848,6 +872,8 @@ public class EmulatorActivity extends Activity {
             if(audio!=null)audio.release();
             if(emuThread==null||!emuThread.isAlive())Native.unload();
             if(gameFd!=null)try{gameFd.close();}catch(Exception e){}
+            for(android.os.ParcelFileDescriptor pf:trackFds)try{pf.close();}catch(Exception e){}
+            if(tempCue!=null)tempCue.delete();
             deleteTree(zipTempDir); }
         super.onDestroy(); }
 }
