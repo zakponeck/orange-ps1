@@ -25,7 +25,7 @@ public class EmulatorActivity extends Activity {
     final boolean[] guestSlots=new boolean[4];
     java.util.concurrent.ExecutorService guestSender, frameSender;
     Thread emuThread; AudioTrack audio;
-    Bitmap bitmap; Bitmap[] bitmaps=new Bitmap[2]; int bmpIdx=0; ByteBuffer frameBuf;
+    Bitmap bitmap; Bitmap[] bitmaps=new Bitmap[2]; int bmpIdx=0; ByteBuffer frameBuf; int failedFrameBytes=0;
     long frameTargetNs=16666667L; int ctrlDp=62, stickDp=92;
     ImageView screen; TextView hud;
     SharedPreferences prefs; Vibrator vib;
@@ -33,11 +33,14 @@ public class EmulatorActivity extends Activity {
     long audioWrittenFrames=0; int audioCapFrames=4096; boolean perfLight=false; int perfProfile=2;
     Bitmap[] scaledBitmaps=new Bitmap[2]; final Paint scalePaint=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
     static final int REQ_DISC=20;
+    static final int MAX_FRAME_BYTES=1280*1024*2; // coincide con los límites del puente nativo
+    static final int MAX_WIFI_CLIENTS=8, MAX_WIFI_LINE_CHARS=256, WIFI_HELLO_TIMEOUT_MS=5000;
     File cheatsDir; boolean guest=false; String guestIp=null;
     final ArrayDeque<byte[]> rewindBuf=new ArrayDeque<>();
     volatile byte[] pendingState=null; long frameCount=0;
     volatile List<Bitmap> gifFrames=null; volatile Mp4Recorder mp4=null; volatile int mp4Left=0;
     ServerSocket server; final List<Socket> guests=new CopyOnWriteArrayList<>();
+    final AtomicInteger roomConnections=new AtomicInteger();
     final Map<Socket,Integer> guestPort=new ConcurrentHashMap<>();
     final Map<Socket,String> guestName=new ConcurrentHashMap<>();
     String roomName="Sala Orange", roomPass="", myName="Jugador", guestPass=""; boolean spectator=false;
@@ -599,9 +602,18 @@ public class EmulatorActivity extends Activity {
                 if(st!=null){ synchronized(rewindBuf){ rewindBuf.addLast(st);
                     while(rewindBuf.size()>rwMax)rewindBuf.removeFirst(); } } }
             int wh=Native.copyFrame(frameBuf); int w=wh&0xFFFF,h=(wh>>16)&0xFFFF;
+            long frameBytes=(long)w*h*2;
+            boolean frameReady=w>0&&h>0&&frameBytes<=MAX_FRAME_BYTES;
+            if(frameReady&&frameBytes>frameBuf.capacity()){
+                int required=(int)frameBytes;
+                if(required==failedFrameBytes)frameReady=false;
+                else try{ frameBuf=ByteBuffer.allocateDirect(required).order(ByteOrder.nativeOrder());
+                    failedFrameBytes=0; Native.copyFrame(frameBuf);
+                }catch(OutOfMemoryError e){ failedFrameBytes=required; frameReady=false; }
+            }
             long seq=Native.frameSeq(); boolean newFrame=seq!=lastFrameSeq; lastFrameSeq=seq;
             emuFrames+=speed; if(newFrame)frames+=speed;
-            if(w>0&&h>0&&newFrame){ bmpIdx^=1;
+            if(frameReady&&newFrame){ bmpIdx^=1;
                 if(bitmaps[bmpIdx]==null||bitmaps[bmpIdx].getWidth()!=w||bitmaps[bmpIdx].getHeight()!=h)
                     bitmaps[bmpIdx]=Bitmap.createBitmap(w,h,Bitmap.Config.RGB_565);
                 bitmap=bitmaps[bmpIdx];
@@ -798,11 +810,15 @@ public class EmulatorActivity extends Activity {
         mn.setText(prefs.getString("room_name","Anfitrión")); box.addView(mn);
         EditText pw=new EditText(this); pw.setHint("Contraseña (opcional)"); pw.setInputType(0x81); box.addView(pw);
         new AlertDialog.Builder(this).setTitle("👥 Crear sala WiFi").setView(box)
-            .setMessage("Jugadores 2-4 + espectadores, misma WiFi. Comparte tu IP y la contraseña si pones una.")
+            .setMessage("Jugadores 2-4 + espectadores (hasta 8 invitados), misma WiFi. Comparte tu IP y la contraseña si pones una.")
             .setPositiveButton("Crear sala",(d,w)->{ roomName=rn.getText().toString().trim();
                 if(roomName.isEmpty())roomName="Sala Orange";
                 myName=mn.getText().toString().trim(); if(myName.isEmpty())myName="Anfitrión";
                 roomPass=pw.getText().toString();
+                if(roomPass.length()>64||roomPass.indexOf('\t')>=0||roomPass.indexOf('\r')>=0||roomPass.indexOf('\n')>=0){
+                    toast("La contraseña debe tener hasta 64 caracteres y no incluir tabuladores ni saltos de línea");
+                    menuOpen=false; syncPause();
+                    return; }
                 prefs.edit().putString("room_title",roomName).putString("room_name",myName).apply();
                 startRoom(); menuOpen=false; syncPause(); })
             .setNegativeButton("Cancelar",(d,w)->{menuOpen=false; syncPause();})
@@ -855,20 +871,32 @@ public class EmulatorActivity extends Activity {
                 runOnUiThread(()->new AlertDialog.Builder(this).setTitle("👥 Sala «"+roomName+"» creada")
                     .setMessage("En el otro teléfono: Orange PS1 → ☰ → Unirse a sala WiFi → IP:\n\n"+localIp()
                         +(roomPass.isEmpty()?"\n\nSin contraseña.":"\n\nCon la contraseña que pusiste.")
-                        +"\n\nJugadores 2-4 + espectadores, misma WiFi. Tú eres jugador 1. Chat en el menú ☰.")
+                        +"\n\nJugadores 2-4 + espectadores (hasta 8 invitados), misma WiFi. Tú eres jugador 1. Chat en el menú ☰.")
                     .setPositiveButton("Entendido",null).show());
-                while(netRun&&server==srv){ Socket g=srv.accept(); g.setTcpNoDelay(true);
-                    new Thread(()->guestReader(g)).start(); }
+                while(netRun&&server==srv){ Socket g=srv.accept(); g.setTcpNoDelay(true); g.setSoTimeout(WIFI_HELLO_TIMEOUT_MS);
+                    if(roomConnections.incrementAndGet()>MAX_WIFI_CLIENTS){ roomConnections.decrementAndGet(); g.close(); continue; }
+                    try{ new Thread(()->guestReader(g),"OrangePS1-room-client").start(); }
+                    catch(RuntimeException e){ roomConnections.decrementAndGet(); g.close(); } }
             }catch(Exception e){ if(netRun)runOnUiThread(()->toast("Sala error: "+e.getMessage())); } }).start(); }
+    String readBoundedLine(BufferedReader r,int maxChars)throws IOException{
+        StringBuilder line=new StringBuilder(); int c;
+        while((c=r.read())!=-1){
+            if(c=='\n'){ int n=line.length(); if(n>0&&line.charAt(n-1)=='\r')line.setLength(n-1); return line.toString(); }
+            if(line.length()>=maxChars)throw new IOException("mensaje WiFi demasiado largo");
+            line.append((char)c);
+        }
+        return line.length()==0?null:line.toString(); }
     void guestReader(Socket g){ int port=0; String name="Jugador";
         try{ BufferedReader r=new BufferedReader(new InputStreamReader(g.getInputStream(),"UTF-8"));
-            String hello=r.readLine(); if(hello==null)throw new Exception("sin saludo");
+            String hello=readBoundedLine(r,MAX_WIFI_LINE_CHARS); if(hello==null)throw new Exception("sin saludo");
             String[] hp=hello.split("\t",4);
-            if(hp.length<4||!hp[0].equals("HELLO"))throw new Exception("protocolo");
+            if(hp.length!=4||!hp[0].equals("HELLO")||hp[2].length()>64
+                    ||(!hp[3].equals("spec")&&!hp[3].equals("play")))throw new Exception("protocolo");
             name=hp[1].trim(); if(name.isEmpty())name="Jugador"; if(name.length()>24)name=name.substring(0,24);
             if(!roomPass.isEmpty()&&!roomPass.equals(hp[2])){
                 sendFramed(g,'C',"Contraseña incorrecta".getBytes("UTF-8"));
-                try{Thread.sleep(300);}catch(Exception e){} g.close(); return; }
+                throw new IOException("contraseña incorrecta"); }
+            g.setSoTimeout(0);
             boolean wantsPlay=!hp[3].equals("spec");
             if(wantsPlay){ synchronized(guestSlots){ for(int i=1;i<4;i++) if(!guestSlots[i]){port=i;break;}
                     if(port>0)guestSlots[port]=true; } }
@@ -879,7 +907,7 @@ public class EmulatorActivity extends Activity {
             broadcastChat(fn+(fp>0?" entró como jugador "+(fp+1):" entró como espectador")+" a «"+roomName+"»",null);
             if(wantsPlay&&port==0) sendFramed(g,'C',"Jugadores completos: entras como espectador".getBytes("UTF-8"));
             String line;
-            while(netRun&&(line=r.readLine())!=null){
+            while(netRun&&(line=readBoundedLine(r,MAX_WIFI_LINE_CHARS))!=null){
                 if(line.startsWith("CHAT\t")){ String msg=line.substring(5).trim();
                     if(!msg.isEmpty()){ if(msg.length()>200)msg=msg.substring(0,200);
                         broadcastChat(name+": "+msg,null);
@@ -887,9 +915,13 @@ public class EmulatorActivity extends Activity {
                         runOnUiThread(()->toast("💬 "+fnn+": "+fm)); } continue; }
                 if(port==0)continue; // espectador no manda controles
                 String[] p=line.split(" ");
-                if(p[0].equals("B")&&p.length==3) Native.setButtonPort(port,Integer.parseInt(p[1]),p[2].equals("1"));
-                else if(p[0].equals("A")&&p.length==4) Native.setAnalog(port,Integer.parseInt(p[1]),
-                    Integer.parseInt(p[2]),Integer.parseInt(p[3])); }
+                if(p.length==3&&p[0].equals("B")){ int id=Integer.parseInt(p[1]), state=Integer.parseInt(p[2]);
+                    if(id<0||id>=16||(state!=0&&state!=1))throw new IOException("control B inválido");
+                    Native.setButtonPort(port,id,state==1);
+                }else if(p.length==4&&p[0].equals("A")){ int stick=Integer.parseInt(p[1]), x=Integer.parseInt(p[2]), y=Integer.parseInt(p[3]);
+                    if(stick<0||stick>1||x< -32768||x>32767||y< -32768||y>32767)throw new IOException("control A inválido");
+                    Native.setAnalog(port,stick,x,y);
+                }else throw new IOException("mensaje WiFi inválido"); }
         }catch(Exception e){}
         boolean wasIn=guests.remove(g); guestPort.remove(g); guestName.remove(g);
         if(port>0){ synchronized(guestSlots){ guestSlots[port]=false; }
@@ -897,7 +929,8 @@ public class EmulatorActivity extends Activity {
             Native.setAnalog(port,0,0,0); Native.setAnalog(port,1,0,0); }
         try{g.close();}catch(Exception e){}
         if(netRun&&wasIn){ broadcastChat(name+" salió de la sala",null);
-            final String fn=name; runOnUiThread(()->toast("👥 "+fn+" salió")); } }
+            final String fn=name; runOnUiThread(()->toast("👥 "+fn+" salió")); }
+        roomConnections.decrementAndGet(); }
     void sendFrameToGuests(Bitmap bmp){ try{ Bitmap small=Bitmap.createScaledBitmap(bmp,480,360,true);
             ByteArrayOutputStream bos=new ByteArrayOutputStream();
             small.compress(Bitmap.CompressFormat.JPEG,55,bos); byte[] data=bos.toByteArray();
