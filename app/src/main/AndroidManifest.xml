@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.zakponeck.orangeps1" android:versionCode="20" android:versionName="1.13.1">
+    package="com.zakponeck.orangeps1" android:versionCode="21" android:versionName="1.13.2">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -11,7 +11,7 @@
     <application android:label="Orange PS1" android:icon="@drawable/ic_launcher"
         android:allowBackup="false" android:hardwareAccelerated="true"
         android:extractNativeLibs="true" android:resizeableActivity="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/OrangeTheme">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden">
             <intent-filter>

@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
     int tab=0; //0 biblioteca 1 favoritos 2 ajustes 3 creditos 4 stats 5 logros 6 respaldo 7 colecciones
     int awaitingMap=-1; // id PS esperando tecla física del mando
     SharedPreferences prefs;
+    long lastActionMs=0;
+    boolean gate(){ long now=System.currentTimeMillis(); if(now-lastActionMs<700)return false; lastActionMs=now; return true; }
 
     protected void onCreate(Bundle b){ super.onCreate(b);
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
@@ -93,7 +95,7 @@ public class MainActivity extends Activity {
         FrameLayout wrap=new FrameLayout(this); wrap.addView(root,new FrameLayout.LayoutParams(-1,-1));
         // Franja borde izquierdo: deslizar -> abre la barra lateral
         View edge=new View(this);
-        wrap.addView(edge,new FrameLayout.LayoutParams(dp(22),-1,Gravity.LEFT));
+        FrameLayout.LayoutParams edgeLp=new FrameLayout.LayoutParams(dp(18),-1,Gravity.LEFT); edgeLp.topMargin=dp(96); edgeLp.bottomMargin=dp(96); wrap.addView(edge,edgeLp);
         final float[] ex={0}; final boolean[] edrag={false};
         edge.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
             if(sidebarOpen)return false;
@@ -124,6 +126,7 @@ public class MainActivity extends Activity {
                 else toggleSidebar(false);
                 cdrag[0]=false; return true; }
             return true; });
+        wrap.setOnApplyWindowInsetsListener((v,in)->{ v.setPadding(in.getSystemWindowInsetLeft(),in.getSystemWindowInsetTop(),in.getSystemWindowInsetRight(),in.getSystemWindowInsetBottom()); return in; });
         setContentView(wrap); refresh();
     }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
@@ -169,7 +172,7 @@ public class MainActivity extends Activity {
     void removeExternal(Entry e){ Set<String> set=new HashSet<>(prefs.getStringSet("ext_games",new HashSet<>()));
         set.removeIf(r->r.split("\n",3).length>1&&r.split("\n",3)[1].equals(e.uri));
         prefs.edit().putStringSet("ext_games",set).apply(); }
-    void addNoCopyDialog(){ new AlertDialog.Builder(this).setTitle("📂 Añadir sin copiar")
+    void addNoCopyDialog(){ if(!gate())return; new AlertDialog.Builder(this).setTitle("📂 Añadir sin copiar")
         .setMessage("El juego se queda en tu carpeta y Orange lo lee en sitio: no se duplica ni pesa doble. Sirve con ISO, BIN, CHD, PBP, IMG, MDF, CBN, EXE y ZIP. ZIP sin duplicar: la biblioteca guarda solo una referencia a tu ZIP original; al jugar se descomprime unicamente ese juego a la cache temporal y se borra al salir (como My Boy/DraStic). Ya no se guarda descomprimido en datos. CUE multitrack: elige la carpeta descomprimida (CUE + Track BIN) o selecciona CUE y todos sus BIN a la vez; un CUE solo no abre. M3U suelto necesita sus hermanos.")
         .setItems(new String[]{"📄 Elegir archivo(s) sin copiar","🗂 Elegir carpeta sin copiar"},(d,w)->{
             if(w==0){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -207,7 +210,7 @@ public class MainActivity extends Activity {
             content.addView(tf,new LinearLayout.LayoutParams(-1,dp(52))); spacer(12); }
         String[] sorts={"Nombre","Más jugado","Reciente","Tamaño"};
         LinearLayout rowBtns=new LinearLayout(this); rowBtns.setOrientation(LinearLayout.HORIZONTAL);
-        Button sortB=btn("⇅ "+sorts[Math.min(prefs.getInt("sort",0),3)],false);
+        Button sortB=btn("⇅ "+sorts[Math.max(0,Math.min(prefs.getInt("sort",0),3))],false);
         sortB.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Ordenar biblioteca")
             .setItems(sorts,(d,w)->{prefs.edit().putInt("sort",w).apply();refresh();}).show());
         rowBtns.addView(sortB,new LinearLayout.LayoutParams(0,dp(52),1));
@@ -227,7 +230,7 @@ public class MainActivity extends Activity {
     final java.util.HashMap<String,Bitmap> coverCache=new java.util.HashMap<>();
     Bitmap coverBitmap(File f){ String k=f.getAbsolutePath()+"@"+f.lastModified();
         Bitmap b=coverCache.get(k); if(b!=null)return b;
-        b=BitmapFactory.decodeFile(f.getAbsolutePath());
+        BitmapFactory.Options o=new BitmapFactory.Options(); o.inSampleSize=2; b=BitmapFactory.decodeFile(f.getAbsolutePath(),o);
         if(b!=null){ if(coverCache.size()>60)coverCache.clear(); coverCache.put(k,b); }
         return b; }
     void spacer(int h){ View v=new View(this); content.addView(v,new LinearLayout.LayoutParams(-1,dp(h))); }
@@ -305,7 +308,7 @@ public class MainActivity extends Activity {
     void pickFolderNoCopy(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(i,40); }
-    void play(Entry e){
+    void play(Entry e){ if(!gate())return;
         // CUE importado solo (sin sus Track BIN): el nucleo lo rechaza.
         // Reparacion guiada en vez de error generico: elegir la carpeta
         // descomprimida sin copiar enlaza CUE + todas las pistas CD.
@@ -351,7 +354,7 @@ public class MainActivity extends Activity {
         toggle("Controles de partida más opacos", "ctrl_opaque", false, "Botones táctiles casi sólidos, se ven mejor sobre el juego.");
         Button mapB=btn("🎮 Mapeo de mando físico",false); mapB.setOnClickListener(v->gamepadMap());
         content.addView(mapB,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
-        Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.min(prefs.getInt("theme",0),THEME_NAMES.length-1)],false);
+        Button theme=btn("🎨 Tema: "+THEME_NAMES[Math.max(0,Math.min(prefs.getInt("theme",0),THEME_NAMES.length-1))],false);
         theme.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tema").setItems(THEME_NAMES,(d,w)->{
             prefs.edit().putInt("theme",w).apply(); recreate(); }).show());
         content.addView(theme,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10);
@@ -384,17 +387,17 @@ public class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply()); row.addView(sw);
         content.addView(row); spacer(10); }
     void choice(String label,String key,String[] opts){
-        int cur=prefs.getInt(key,0);
+        int cur=Math.max(0,Math.min(prefs.getInt(key,0),opts.length-1));
         Button b=btn(label+": "+opts[Math.min(cur,opts.length-1)],false);
         b.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label).setItems(opts,(d,w)->{
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.13.1\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v1.13.2\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
 
-    void pickGames(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
+    void pickGames(){ if(!gate())return; Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
-    void pickBios(){ Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
+    void pickBios(){ if(!gate())return; Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); startActivityForResult(i,11); }
     protected void onActivityResult(int req,int res,Intent data){ super.onActivityResult(req,res,data);
         if(res!=RESULT_OK||data==null)return;
@@ -466,10 +469,13 @@ public class MainActivity extends Activity {
                 // referencias FILE del CUE multitrack. Reimportar reemplaza.
                 File tmp=new File(dir,dst.getName()+".part");
                 try(InputStream in=getContentResolver().openInputStream(u); OutputStream out=new FileOutputStream(tmp)){
-                    byte[] buf=new byte[1<<16]; int n; while((n=in.read(buf))>0) out.write(buf,0,n); }
+                    if(in==null)throw new Exception("sin flujo");
+                    byte[] buf=new byte[1<<16]; int n; long total=0;
+                    while((n=in.read(buf))>0){ total+=n; if(total>2L*1024*1024*1024)throw new Exception("demasiado grande"); out.write(buf,0,n); }
+                    if(total<=0)throw new Exception("vacio"); }
                 if(dst.exists())dst.delete();
                 if(!tmp.renameTo(dst)){ tmp.delete(); throw new Exception("rename"); }
-                ok++; }catch(Exception e){} }
+                ok++; }catch(Exception e){ try{ File dir2=req==11?systemDir:gamesDir; new File(dir2,queryName(u)+".part").delete(); }catch(Exception ignored){} } }
             final int done=ok,inc=incompleteCue; runOnUiThread(()->{
                 if(inc>0) new AlertDialog.Builder(this).setTitle("🎵 CUE sin sus pistas")
                     .setMessage("No importe el CUE solo: faltan sus archivos BIN (Track 01 + pistas de audio) y asi no abre ni suena la musica. Descomprime el 7z/ZIP en una carpeta y elige esa carpeta sin copiar, o selecciona el CUE junto con TODOS sus BIN a la vez.")
@@ -555,14 +561,17 @@ public class MainActivity extends Activity {
         if(f.isDirectory()){ File[] fs=f.listFiles(); if(fs!=null)for(File c:fs)deleteTree(c); }
         f.delete(); }
     void liberarEspacio(){ new Thread(()->{
-        long antes=dirSize(new File(getCacheDir(),"zipgame"));
-        deleteTree(new File(getCacheDir(),"zipgame"));
+        long antes=0;
+        for(String d:new String[]{"zipgame","cuegame","media"}){
+            File cd=new File(getCacheDir(),d); antes+=dirSize(cd); deleteTree(cd); }
+        for(String z:new String[]{"respaldo.zip","memorycards.zip"}){
+            File zf=new File(getCacheDir(),z); if(zf.exists()){ antes+=zf.length(); zf.delete(); } }
         int parts=0; File[] fs=gamesDir.listFiles();
         if(fs!=null)for(File f:fs)if(f.getName().endsWith(".part")){ antes+=f.length(); if(f.delete())parts++; }
         long interno=dirSize(gamesDir); long cache=dirSize(getCacheDir());
         final long freed=antes; final int pp=parts;
         runOnUiThread(()->new AlertDialog.Builder(this).setTitle("🧹 Liberar espacio")
-            .setMessage("Temporal ZIP en cache borrado: "+sizeOf(freed)+(pp>0?" (incluye "+pp+" incompleto(s) .part)":"")
+            .setMessage("Temporal ZIP/CUE/media en cache borrado: "+sizeOf(freed)+(pp>0?" (incluye "+pp+" incompleto(s) .part)":"")
                 +" | Juegos importados copiando (datos): "+sizeOf(interno)
                 +" | Cache total ahora: "+sizeOf(cache)
                 +" | Los ZIP nuevos ya no se descomprimen en datos: referencia a tu original y cache temporal al jugar. Si un juego viejo importado copiando pesa mucho, borralo de la biblioteca y vuelve a anadir su ZIP sin copiar; estados y memory card se conservan.")
@@ -570,6 +579,7 @@ public class MainActivity extends Activity {
     String queryName(Uri u){ String name="juego.iso";
         try(Cursor c=getContentResolver().query(u,null,null,null,null)){
             if(c!=null&&c.moveToFirst()){ int i=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(i>=0)name=c.getString(i); } }catch(Exception e){}
+        if(name==null||name.trim().isEmpty())name="juego.iso";
         return name.replaceAll("[\\\\/]","_"); }
 
 
@@ -578,7 +588,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<3;i++){ int xi=i<x.length?Integer.parseInt(x[i]):0, yi=i<y.length?Integer.parseInt(y[i]):0;
             if(xi!=yi)return xi>yi; } }catch(Exception e){} return false; }
     void saveCover(File game,Bitmap bmp)throws Exception{ if(bmp==null)throw new Exception("imagen");
-        int w=240,h=Math.max(1,bmp.getHeight()*240/bmp.getWidth());
+        int w=240,h=Math.max(1,Math.min(512,bmp.getHeight()*240/Math.max(1,bmp.getWidth())));
         Bitmap scaled=Bitmap.createScaledBitmap(bmp,w,h,true);
         try(FileOutputStream o=new FileOutputStream(new File(coversDir,game.getName()+".png"))){
             scaled.compress(Bitmap.CompressFormat.PNG,100,o); } }
@@ -588,7 +598,10 @@ public class MainActivity extends Activity {
             java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(
                 "https://thumbnails.libretro.com/Sony%20-%20PlayStation/Named_Boxarts/"+enc+".png").openConnection();
             c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent","OrangePS1");
-            if(c.getResponseCode()==200){ Bitmap bmp=BitmapFactory.decodeStream(c.getInputStream());
+            if(c.getResponseCode()==200&&c.getContentLengthLong()<=8L*1024*1024){
+                byte[] data; try(InputStream in=c.getInputStream()){ java.io.ByteArrayOutputStream bos=new java.io.ByteArrayOutputStream();
+                    byte[] buf=new byte[32768]; int n; while((n=in.read(buf))>0){ if(bos.size()+n>8*1024*1024)throw new Exception("portada grande"); bos.write(buf,0,n); } data=bos.toByteArray(); }
+                Bitmap bmp=BitmapFactory.decodeByteArray(data,0,data.length);
                 if(bmp!=null){ saveCover(f,bmp); return true; } }
         }catch(Exception e){} } return false; }
     void onlineCover(File f){ Toast.makeText(this,"Buscando portada online…",Toast.LENGTH_SHORT).show();
@@ -674,11 +687,11 @@ public class MainActivity extends Activity {
         String[] keys={"enhance","frameskip","sticks","ctrlsize","pad","filter"};
         String[] profiles={"Global (sin perfil)","Equilibrado C75","Ligero tipo ePSXe","Calidad (2x + CRT)","Ultra ligero 256 MB","720p suave 60","1080p suave 60"};
         String[] items=new String[labels.length+1];
-        items[0]="⚡ Perfil: "+profiles[Math.min(prefs.getInt("profile_"+g,0),6)];
+        items[0]="⚡ Perfil: "+profiles[Math.max(0,Math.min(prefs.getInt("profile_"+g,0),6))];
         for(int i=0;i<labels.length;i++){ int v=prefs.getInt("pg_"+keys[i]+"_"+g,-1);
             String[] ctrl={"Normal","Grande","Pequeño"}, pad={"DualShock","Estándar","Analógico"},
                      filt={"Ninguno","CRT suave","CRT fuerte","Scanlines"};
-            items[i+1]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):(i==3?ctrl[Math.min(v,2)]:(i==4?pad[Math.min(v,2)]:filt[Math.min(v,3)])))); }
+            items[i+1]=labels[i]+": "+(v<0?"Global":(i<3?(v==1?"Sí":"No"):(i==3?ctrl[Math.max(0,Math.min(v,2))]:(i==4?pad[Math.max(0,Math.min(v,2))]:filt[Math.max(0,Math.min(v,3))])))); }
         new AlertDialog.Builder(this).setTitle("🎛 Ajustes · "+pretty(f)).setItems(items,(d,w)->{
             if(w==0){ new AlertDialog.Builder(this).setTitle("⚡ Perfil para este juego")
                 .setItems(new String[]{"Global (sin perfil)","Equilibrado C75: sin 2x, sin saltar frames",
@@ -859,7 +872,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->Toast.makeText(this,"Memory card importada ✓",Toast.LENGTH_LONG).show());
         }catch(Exception e){ runOnUiThread(()->Toast.makeText(this,"Error: "+e.getMessage(),Toast.LENGTH_LONG).show()); } }).start(); }
     void maybeAutoBackup(){ if(!prefs.getBoolean("auto_backup",false))return;
-        long[] days={1,3,7}; long gap=days[Math.min(prefs.getInt("auto_backup_days",0),2)]*24L*3600*1000;
+        long[] days={1,3,7}; long gap=days[Math.max(0,Math.min(prefs.getInt("auto_backup_days",0),2))]*24L*3600*1000;
         if(System.currentTimeMillis()-prefs.getLong("auto_backup_last",0)>=gap) runAutoBackup(false); }
     void runAutoBackup(boolean manual){ new Thread(()->{ try{ File zip=makeBackupZip();
             File dir=new File(baseDir,"backups"); dir.mkdirs();
@@ -988,13 +1001,13 @@ public class MainActivity extends Activity {
         org.json.JSONArray assets=j.optJSONArray("assets");
         if(assets!=null) for(int i=0;i<assets.length();i++){ org.json.JSONObject a=assets.optJSONObject(i);
             if(a!=null&&a.optString("name","").endsWith(".apk")){ url=a.optString("browser_download_url",url); break; } }
-        String cur="v1.6.0"; final String dl=url, nt=notes;
+        String cur="v1.13.2"; final String dl=url, nt=notes;
         runOnUiThread(()->{ if(isFinishing()||isDestroyed())return;
             if(!tag.isEmpty()&&newer(tag,cur))
             new AlertDialog.Builder(this).setTitle("🍊 Actualización encontrada")
-                .setMessage("Orange PS1 "+tag+" ya está disponible (tienes v1.6.0).\n\n"+nt)
+                .setMessage("Orange PS1 "+tag+" ya está disponible (tienes v1.13.2).\n\n"+nt)
                 .setPositiveButton("Descargar APK",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(dl))))
                 .setNegativeButton("Después",null).show();
-            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.6.0)",Toast.LENGTH_LONG).show(); });
+            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.13.2)",Toast.LENGTH_LONG).show(); });
         }catch(Exception e){ if(manual) runOnUiThread(()->Toast.makeText(this,"No se pudo comprobar (sin conexión)",Toast.LENGTH_LONG).show()); } }).start(); }
 }

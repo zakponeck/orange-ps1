@@ -5,6 +5,13 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.13.2
+- **Pulido:** diálogos con diseño Orange propio (morado/naranja, ya no el cuadro negro de sistema), insets de barras del sistema en biblioteca y partida (las barras se reocultan al volver el foco), franjas de deslizar que ya no tapan ☰/R2 ni botones, y puerta anti doble toque al jugar/importar/añadir sin copiar (no se abren dos partidas ni dos selectores).
+- **↺ Reiniciar juego:** cancelar con atrás o tocando fuera ahora reanuda la partida (antes quedaba en pausa hasta reabrir el menú).
+- **🧹 Liberar espacio completo:** además del temporal ZIP borra el temporal CUE multitrack, media y respaldos ZIP en cache, con conteo de lo liberado. BIN+CUE multitrack sigue en sitio sin duplicar; no se añadió conversor CHD.
+- **Arreglos:** la comprobación de actualización comparaba contra v1.6.0 y siempre avisaba de una «nueva» versión; portadas online con tope de 8 MB y tamaño acotado; importar copiando con tope 2 GB y limpieza del `.part` si falla; índices de ajustes acotados; captura/MP4 a Movies con IS_PENDING y sin entradas vacías en galería si falla.
+- Perfiles igual de honestos: Equilibrado C75, Ligero ePSXe, Calidad 2x+CRT, Ultra 256 MB, 720/1080 suave (presentación bilineal, máximo interno 2x NEON). Misma firma: instala encima. Compilado no es probado: falta prueba en el realme C75.
+
 ## v1.13.1
 - **🛡️ Endurecimiento de framebuffer y sala WiFi:** la asignación del framebuffer valida tamaños y maneja falta de memoria sin tumbar el juego; la sala WiFi admite máximo 8 invitados, con timeout de conexión y mensajes, contraseña y controles validados (tamaño y rangos).
 - **Honesto:** es una versión de estabilidad/seguridad sobre v1.13.0; no promete más FPS ni funciones nuevas. Compilado no es probado: falta la prueba en el realme C75 (instalar encima, Pac-Man CUE multitrack con audio, perfiles y sala WiFi si se puede).

@@ -68,11 +68,13 @@ public class EmulatorActivity extends Activity {
         cheatsDir=new File(base,"cheats");
         for(File f:new File[]{systemDir,saveDir,statesDir,cheatsDir})f.mkdirs();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        hideBars();
         buildUi(); if(guest) startGuest();
         else if(gameUri!=null&&gameUri.contains("|ZIP|")) startZipGame();
         else startEmu();
     }
+    void hideBars(){ getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE); }
+    public void onWindowFocusChanged(boolean f){ super.onWindowFocusChanged(f); if(f)hideBars(); }
     int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
     int ctrl(){ return ctrlDp; }
     void computeCtrl(){ int s=intPref("ctrlsize",0); int want=s==1?72:(s==2?52:62);
@@ -202,7 +204,7 @@ public class EmulatorActivity extends Activity {
             return false; });
         // Franja del borde derecho: deslizar ← abre el menú sin tocar ☰
         View edge=new View(this);
-        FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(22),-1,Gravity.RIGHT);
+        FrameLayout.LayoutParams ep=new FrameLayout.LayoutParams(dp(18),-1,Gravity.RIGHT); ep.topMargin=dp(96); ep.bottomMargin=dp(180);
         edge.setLayoutParams(ep); root.addView(edge);
         final float[] edgeX={0}; final boolean[] edgeDrag={false};
         edge.setOnTouchListener((v,e)->{ int act=e.getActionMasked();
@@ -659,8 +661,8 @@ public class EmulatorActivity extends Activity {
         if(guest){ items=new String[]{"▶ Seguir","✏️ Editar controles (ocultar/mostrar botón por botón)","💬 Chat de la sala","🚪 Salir de la sala"}; }
         else { menuOpen=true; clearButtons(); syncPause();
         items=new String[]{"↺ Reiniciar juego","⏪ Rebobinar ~10 s","💾 Guardar estado","📂 Cargar estado","💿 Cambiar disco (reinicia el juego)",
-            "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.min(intPref("filter",0),3)],
-            "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.min(prefs.getInt("aspect",0),2)],
+            "⏩ Velocidad: "+speed+"x","🎩 Trucos GameShark","📺 Filtro: "+new String[]{"Ninguno","CRT suave","CRT fuerte","Scanlines"}[Math.max(0,Math.min(intPref("filter",0),3))],
+            "🖥 Aspecto: "+new String[]{"Original","Pantalla completa","Centrado"}[Math.max(0,Math.min(prefs.getInt("aspect",0),2))],
             "🎮 Estilo de controles: "+MainActivity.CTRL_STYLES[ctrlStyle()],
             "✏️ Editar controles (ocultar/mostrar botón por botón)",
             "📸 Captura","📤 Captura y compartir","🎞 Grabar GIF 5 s","🎬 Grabar MP4 10 s",
@@ -688,7 +690,8 @@ public class EmulatorActivity extends Activity {
             if(w==0) new AlertDialog.Builder(this).setTitle("↺ Reiniciar juego")
                 .setMessage("¿Reiniciar? Se pierde el progreso no guardado. Memory card y estados se conservan.")
                 .setPositiveButton("Reiniciar",(a,b)->{ nativeQueue.add(()->Native.reset()); menuOpen=false; syncPause(); toast("Juego reiniciado"); })
-                .setNegativeButton("Cancelar",(a,b)->{menuOpen=false; syncPause();}).show();
+                .setNegativeButton("Cancelar",(a,b)->{menuOpen=false; syncPause();})
+                .setOnCancelListener(a->{menuOpen=false; syncPause();}).show();
             else if(w==1){ synchronized(rewindBuf){ byte[] st=null;
                     for(int i=0;i<(perfLight?1:4)&&!rewindBuf.isEmpty();i++) st=rewindBuf.removeLast();
                     if(st==null)toast("Sin punto de rebobinado todavía");
@@ -757,13 +760,18 @@ public class EmulatorActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29){ ContentValues v=new ContentValues();
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,f.getName());
             v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,mime);
-            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/OrangePS1");
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,(mime.startsWith("video")?Environment.DIRECTORY_MOVIES:Environment.DIRECTORY_PICTURES)+"/OrangePS1");
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
             Uri uri=getContentResolver().insert(
                 mime.startsWith("video")?android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                                         :android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);
             if(uri==null)throw new Exception("MediaStore");
             try(OutputStream o=getContentResolver().openOutputStream(uri); FileInputStream in=new FileInputStream(f)){
+                if(o==null)throw new Exception("MediaStore sin flujo");
                 byte[] buf=new byte[8192]; int n; while((n=in.read(buf))>0)o.write(buf,0,n); }
+            catch(Exception ex){ getContentResolver().delete(uri,null,null); throw ex; }
+            ContentValues done=new ContentValues(); done.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+            getContentResolver().update(uri,done,null,null);
             f.delete(); return uri;
         } else { File dir=new File(Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_PICTURES),"OrangePS1"); dir.mkdirs();
