@@ -34,6 +34,10 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     long lastActionMs=0;
     boolean gate(){ long now=System.currentTimeMillis(); if(now-lastActionMs<700)return false; lastActionMs=now; return true; }
+    // v1.13.3: versión real del paquete (antes créditos/update la traían
+    // escrita a mano y quedaba vieja en cada pulido).
+    String appVersion(){ try{ String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+        return v==null||v.isEmpty()?"1.13.3":v; }catch(Exception e){ return "1.13.3"; } }
 
     protected void onCreate(Bundle b){ super.onCreate(b);
         prefs=getSharedPreferences("orangeps1",MODE_PRIVATE);
@@ -393,7 +397,7 @@ public class MainActivity extends Activity {
             prefs.edit().putInt(key,w).apply(); refresh(); }).show());
         content.addView(b,new LinearLayout.LayoutParams(-1,dp(54))); spacer(10); }
     void credits(){ content.addView(tv("ℹ️ Créditos",24,TXT,true)); spacer(10);
-        content.addView(tv("Orange PS1 v1.13.2\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.",16,TXT,false)); }
+        content.addView(tv("Orange PS1 v"+appVersion()+"\n\nDiseño y app: zakponeck\nvargvikernes05@gmail.com\n\nNúcleo de emulación: PCSX ReARMed (proyecto libretro, GPL-2.0). Licencia completa en los archivos de la app.\n\nSin juegos ni BIOS incluidos: importa tu BIOS (scph1001.bin, scph5501.bin…) y tus juegos propios en ISO, BIN/CUE, CHD, PBP o M3U multidisco.\n\nControles: △ ○ ✕ □, L1/L2/R1/R2, sticks DualShock, Reiniciar visible, 10 estados, memory card y cambio de disco.\n\n📂 Sin copiar: ISO/BIN/CHD/PBP se leen en sitio sin duplicar. ZIP sin duplicar: referencia a tu ZIP original, solo ese juego se descomprime a cache temporal al jugar y se borra al salir. CUE/M3U sueltos se importan con sus hermanos o dentro de un ZIP.\n\n✨ Novedades v1.13.3 (pulido honesto): la versión de esta pantalla y del buscador de actualización ahora sale del paquete real (ya no queda vieja), y aquí quedan qué probar y los límites. Núcleo, perfiles, controles, memory cards y estados no cambian; misma firma, instala encima.\n🧪 Qué probar en tu realme C75: Pac-Man BIN+CUE multitrack sin copiar (música de menú/historia), ☰ → Reiniciar juego, perfil Equilibrado vs 720p suave mirando FPS/únicos del HUD, y Liberar espacio.\n⚠️ Límites honestos: PCSX ReARMed renderiza máximo 2x NEON; 720p/1080p suave es presentación bilineal, no render nativo ni PGXP/Vulkan tipo DuckStation, y 60 FPS no se promete en todos los juegos. Un BIN/IMG suelto sin su hoja de pistas puede perder la música CD, y el .ccd no se enlaza como un CUE: para música completa usa BIN+CUE juntos o CHD. Sin juegos ni BIOS incluidos.",16,TXT,false)); }
 
     void pickGames(){ if(!gate())return; Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); startActivityForResult(i,10); }
@@ -1001,13 +1005,13 @@ public class MainActivity extends Activity {
         org.json.JSONArray assets=j.optJSONArray("assets");
         if(assets!=null) for(int i=0;i<assets.length();i++){ org.json.JSONObject a=assets.optJSONObject(i);
             if(a!=null&&a.optString("name","").endsWith(".apk")){ url=a.optString("browser_download_url",url); break; } }
-        String cur="v1.13.2"; final String dl=url, nt=notes;
+        String cur="v"+appVersion(); final String dl=url, nt=notes;
         runOnUiThread(()->{ if(isFinishing()||isDestroyed())return;
             if(!tag.isEmpty()&&newer(tag,cur))
             new AlertDialog.Builder(this).setTitle("🍊 Actualización encontrada")
-                .setMessage("Orange PS1 "+tag+" ya está disponible (tienes v1.13.2).\n\n"+nt)
+                .setMessage("Orange PS1 "+tag+" ya está disponible (tienes "+cur+").\n\n"+nt)
                 .setPositiveButton("Descargar APK",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(dl))))
                 .setNegativeButton("Después",null).show();
-            else if(manual) Toast.makeText(this,"✓ Ya estás al día (v1.13.2)",Toast.LENGTH_LONG).show(); });
+            else if(manual) Toast.makeText(this,"✓ Ya estás al día ("+cur+")",Toast.LENGTH_LONG).show(); });
         }catch(Exception e){ if(manual) runOnUiThread(()->Toast.makeText(this,"No se pudo comprobar (sin conexión)",Toast.LENGTH_LONG).show()); } }).start(); }
 }

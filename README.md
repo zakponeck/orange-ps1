@@ -5,6 +5,22 @@ Emulador de PlayStation 1 para Android con diseño Orange propio, de **zakponeck
 **Descarga:** https://github.com/zakponeck/orange-ps1/releases/latest
 **Página Orange:** https://zakponeck.github.io/orange-emuladores/
 
+## v1.13.3 (pulido honesto)
+- **Versión real, ya no escrita a mano:** ℹ️ Créditos y 🔄 Buscar
+  actualización leen la versión del paquete instalado (antes quedaba
+  vieja en cada pulido y el aviso podía mentir).
+- **ℹ️ Créditos** trae ✨ novedades, 🧪 qué probar en el realme C75
+  (Pac-Man BIN+CUE multitrack sin copiar, Reiniciar, Equilibrado vs
+  720p suave con FPS/únicos, Liberar espacio) y ⚠️ límites honestos:
+  PCSX ReARMed máximo **2x NEON**, 720p/1080p suave = presentación
+  bilineal (no render nativo, no PGXP/Vulkan tipo DuckStation), 60 FPS
+  no prometido en todos los juegos, BIN/IMG suelto sin hoja de pistas
+  puede perder música CD y **.ccd no se enlaza como CUE** (para música
+  completa: BIN+CUE juntos o CHD; no se añadió conversor ni soporte CCD).
+- Sin cambios de núcleo (PCSX ReARMed exacto de v1.13.2), perfiles,
+  controles, memory cards ni estados. Misma firma: instala encima.
+  Sin juegos ni BIOS. Compilado no es probado: falta prueba en el C75.
+
 ## v1.13.2
 - **Pulido:** diálogos con diseño Orange propio (morado/naranja, ya no el cuadro negro de sistema), insets de barras del sistema en biblioteca y partida (las barras se reocultan al volver el foco), franjas de deslizar que ya no tapan ☰/R2 ni botones, y puerta anti doble toque al jugar/importar/añadir sin copiar (no se abren dos partidas ni dos selectores).
 - **↺ Reiniciar juego:** cancelar con atrás o tocando fuera ahora reanuda la partida (antes quedaba en pausa hasta reabrir el menú).
